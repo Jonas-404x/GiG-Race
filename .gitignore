@@ -1,0 +1,12 @@
+node_modules/
+*.log
+.env
+.DS_Store
+.claude/
+.claude-launch-check
+# Andere Projekte im selben Ordner
+/gig-drift/
+/hbbk-wlan/
+/index.html
+# Rohdateien der Automodelle
+/models-raw/

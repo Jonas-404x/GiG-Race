@@ -1,0 +1,20 @@
+{
+  "name": "gig-race",
+  "version": "1.0.0",
+  "description": "GiG-Race – Browser-Rennspiel mit Singleplayer, Splitscreen und Online-Multiplayer",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/run-tests.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  }
+}

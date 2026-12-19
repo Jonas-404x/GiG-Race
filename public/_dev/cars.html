@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>cars dev</title>
+<style>body{margin:0;background:#222;overflow:hidden}#ui{position:fixed;top:8px;left:8px;color:#fff;font:14px sans-serif}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+</head><body><div id="ui"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CARS } from '/js/cars/specs.js';
+import { buildCarModel, setCarEnvMap } from '/js/cars/carModel.js';
+import { preloadBaked } from '/js/cars/bakedCar.js';
+await preloadBaked(['corsa']);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.setPixelRatio(devicePixelRatio);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; document.body.appendChild(r.domElement);
+function q0() { return new URLSearchParams(location.search); }
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x30343a); window.__scene = scene;
+const pm = new THREE.PMREMGenerator(r); const env = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = env; setCarEnvMap(env);
+const cam = new THREE.PerspectiveCamera(+(q0().get('fov') || 35), innerWidth / innerHeight, 0.1, +(q0().get('far') || 200));
+const q = new URLSearchParams(location.search);
+const view = q.get('v') || 'side';
+const ctl = new OrbitControls(cam, r.domElement);
+const sun = new THREE.DirectionalLight(0xffffff, 2.5); sun.position.set(5, 10, 6); sun.castShadow = true; scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x444 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const only = q.get('car');
+const list = only ? CARS.filter(c => c.id === only) : CARS;
+list.forEach((spec, i) => {
+  const m = buildCarModel(spec, { number: i + 3 });
+  if (view === 'side') m.root.position.set((i - (list.length - 1) / 2) * 5.2, spec.phys.cgHeight, 0); else m.root.position.set((i - (list.length - 1) / 2) * 2.6, spec.phys.cgHeight, 0);
+  m.root.rotation.y = view === 'side' ? Math.PI / 2 : 0;
+  scene.add(m.root);
+});
+const pos = { side: [0, 4, 30], front: [0, 2, 12], rear: [0, 2, -12], top: [0, 14, 0.1], q: [6, 3, 8] }[view] || [0, 3, 14];
+cam.position.set(...pos); ctl.target.set(0, 0.6, 0);
+if (q.get('az')) { const az = +q.get('az') * Math.PI / 180, el = +(q.get('el') || 15) * Math.PI / 180, d = +(q.get('d') || 8); const T = q.get('ty') ? [+(q.get('tx')||0), +q.get('ty'), +(q.get('tz')||0)] : [0, 0.6, 0]; cam.position.set(T[0] + Math.sin(az) * Math.cos(el) * d, T[1] + Math.sin(el) * d, T[2] + Math.cos(az) * Math.cos(el) * d); ctl.target.set(...T); ctl.update?.(); }
+ctl.update();
+(function loop() { requestAnimationFrame(loop); r.render(scene, cam); })();
+document.getElementById('ui').textContent = list.map(c => c.id).join(' | ');
+</script></body></html>

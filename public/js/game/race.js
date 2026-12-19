@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { Vehicle } from '../physics/vehicle.js';
 import { collideCars, collideWalls } from '../physics/collisions.js';
+import { Post } from '../post.js';
+import { TireFx } from './tireFx.js';
 import { buildCarModel, setCarEnvMap } from '../cars/carModel.js';
 import { getCar, CARS } from '../cars/specs.js';
 import { buildTrackScene } from '../track/trackMesh.js';
@@ -63,6 +65,9 @@ export class Race {
 
     this.buildWorld();
     this.buildCars(opts.entries);
+    this.post = opts.post || new Post(this.renderer);
+    const weak = this.gfx.preset === 'potato' || this.gfx.simpleMaterials;
+    this.tireFx = new TireFx(this.scene, { marks: weak ? 1500 : 6000, smoke: !weak, night: this.settings.timeOfDay === 'night' });
     this.buildViews();
     if (this.online) this.bindNet();
 
@@ -112,6 +117,10 @@ export class Race {
     const envScene = new THREE.Scene();
     const sky = this.world.sky.clone();
     envScene.add(sky);
+    // Boden mitspiegeln, sonst leuchtet die untere Wagenhälfte wie der Himmel
+    const floorK = { day: 1.1, evening: 0.45, night: 0.03 }[this.settings.timeOfDay] ?? 1.1;
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(9000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1, 0.8).multiplyScalar(floorK), side: THREE.DoubleSide }));
+    floor.position.y = -4; envScene.add(floor);
     this.envRT = pm.fromScene(envScene, 0, 1, 30000);
     // Nur der Lack spiegelt die Umgebung; die Strecke bekommt ihr Licht von Sonne/Himmel-Licht
     const envK = { day: 0.16, evening: 0.3, night: 0.8 }[this.settings.timeOfDay] ?? 0.16;
@@ -156,11 +165,11 @@ export class Race {
         v.gear = 0; // Neutral bis zum Start
         car.vehicle = v; car.body = v;
         if (e.kind === 'bot') {
-          v.assists = { abs: 2, tc: 2 };
+          v.assists = { abs: 2, tc: 2, esc: 1 };
           car.bot = new BotDriver(car, tr, Math.min(1, level + (Math.random() - 0.5) * 0.08));
         } else {
           // Verweis auf die Einstellungen: Änderungen im Pausenmenü wirken sofort
-          car.assists = e.assists || { abs: 2, tc: 2, autoShift: true };
+          car.assists = e.assists || { abs: 2, tc: 2, esc: 1, autoShift: true };
           v.assists = car.assists;
           v.autoShift = car.assists.autoShift ?? true;
           car.camMode = e.camMode ?? this.prefs.view.defaultCam ?? 0;
@@ -309,17 +318,11 @@ export class Race {
       _v1.copy(v.vel).applyQuaternion(_q);
       const slip = Math.abs(_v1.z) > 3 ? Math.atan2(_v1.x, Math.abs(_v1.z)) : 0;
       // Physik: +Lenkung = links (lokales +X zeigt nach links). Eingabe: +1 = rechts → Vorzeichen tauschen
-      inp.update(dt, v.speed, { slipAngle: -slip });
+      inp.update(dt, v.speed, { slipAngle: -slip, vehicle: v });
       if (c.finished && c.bot) continue;
       let thr = inp.throttle, brk = inp.brake;
       const A = c.assists || {};
       v.autoShift = A.autoShift ?? true;
-      // Stabilitätsprogramm: beim Übersteuern Gas weg und leicht anbremsen
-      c.escActive = false;
-      if (A.esc && racing && v.speed > 8) {
-        const ex = Math.abs(slip) - (A.esc === 2 ? 0.07 : 0.13);
-        if (ex > 0) { thr *= Math.max(0, 1 - ex * 12); brk = Math.max(brk, Math.min(0.3, ex * 2.5) * (A.esc === 2 ? 1 : 0.5)); c.escActive = true; }
-      }
       // Bremshilfe: Bremsbedarf aus dem Geschwindigkeitsprofil der nächsten 160 m
       c.brakeWarn = false;
       if (A.brakeAssist && racing && !c.inPit && v.speed > 12) {
@@ -623,7 +626,7 @@ export class Race {
     // Modelle synchronisieren
     for (const c of this.cars) {
       if (c.gone) continue;
-      if (c.vehicle) c.model.syncFromVehicle(c.vehicle);
+      if (c.vehicle) { c.model.syncFromVehicle(c.vehicle); if (dt > 0) this.tireFx.track(c); }
       else if (c.remote.hasData) c.model.syncSimple(c.remote.pos, c.remote.quat, c.remote.steer, c.remote.wheelAngle, c.remote.braking);
     }
     // Sound anderer Autos: Lautstärke nach Entfernung zur ersten Kamera
@@ -667,7 +670,7 @@ export class Race {
           last: c.lastLap, best: c.bestLap, speed: v.speed, gear: v.gear, rpm: v.rpm,
           maxRpm: v.spec.phys.engine.limiter, shiftRpm: v.spec.phys.engine.shiftUp,
           tc: v.tcActive, abs: v.absActive, pit: v.pitLimiter, wear: v.tireWear, delta,
-          esc: c.escActive, brakeWarn: c.brakeWarn, units: this.prefs.view.units
+          esc: v.escActive, brakeWarn: c.brakeWarn, units: this.prefs.view.units
         });
       }
     }
@@ -694,16 +697,16 @@ export class Race {
     }
 
     // Szene rendern (pro Ansicht)
-    const H = this.container.clientHeight;
-    r.setScissorTest(this.views.length > 1);
-    for (const view of this.views) {
-      const rc = view.rect;
-      r.setViewport(rc.x, H - rc.y - rc.h, rc.w, rc.h);
-      if (this.views.length > 1) r.setScissor(rc.x, H - rc.y - rc.h, rc.w, rc.h);
-      this.world.update(view.car.body.pos);
-      r.render(this.scene, view.cam);
-    }
-    r.setScissorTest(false);
+    const W = this.container.clientWidth, H = this.container.clientHeight;
+    this.tireFx.update(dt, this.views[0].rect.h * r.getPixelRatio());
+    this.post.render(this.views.map(view => ({
+      scene: this.scene, camera: view.cam, rect: view.rect,
+      before: () => {
+        this.world.update(view.car.body.pos);
+        if (this.lineMesh) { const u = this.lineMesh.material.uniforms; u.carS.value = view.car.trackS || 0; u.carV.value = Math.max(0, view.car.speed || 0); }
+      }
+    })), W, H, { on: !!this.gfx.post, samples: this.gfx.antialias ? 4 : 0, bloom: this.world.isNight ? 1.4 : 0 /* Taghimmel ist so hell, dass sein Schein alles zudecken würde */ });
+    this.tireFx.drawn();
   }
 
   /* ---------------------------------------------------------------- Einstellungen */
@@ -744,40 +747,53 @@ export class Race {
   }
 
   /**
-   * Ideallinie als Band auf der Fahrbahn. Farbe aus dem Geschwindigkeitsprofil:
-   * grün = Gas, gelb = lupfen, rot = bremsen. Im Modus „Nur Bremszonen“ bleibt nur Gelb/Rot sichtbar.
+   * Ideallinie als Pfeilband vor dem Auto. Die Farbe vergleicht das eigene Tempo mit dem, was das Auto an jeder Stelle
+   * verträgt (inklusive Bremsweg): grün = Gas, gelb = lupfen, rot = jetzt bremsen. Wer langsam genug ist, sieht Grün.
    */
   buildRacingLine() {
     const tr = this.track, N = tr.n, line = tr.line, P = tr.p;
     if (!line) return;
-    const prof = tr.speedProfile(CARS[0]);
-    const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 3), idx = [];
-    const w = 0.55;
-    for (let i = 0; i < N; i++) {
-      const p = P[i], d = line[i].d;
+    const me = this.opts.entries.find(e => e.kind === 'local');
+    const prof = tr.speedProfile(me ? getCar(me.car) : CARS[0]), ds = tr.length / N;
+    const M = N + 1;                                   // letzte Reihe = erste, damit der Streckenmeter nicht zurückspringt
+    const pos = new Float32Array(M * 6), info = new Float32Array(M * 6), idx = [];
+    const w = 0.42;
+    for (let n = 0; n < M; n++) {
+      const i = n % N, p = P[i], d = line[i].d;
       // Fahrbahnebene mit Querneigung (Normale) statt nur Mittelhöhe
       const yAt = (dd) => p.y - (p.nx * p.rx * dd + p.nz * p.rz * dd) / p.ny + 0.03;
-      pos.set([p.x + p.rx * (d - w), yAt(d - w), p.z + p.rz * (d - w), p.x + p.rx * (d + w), yAt(d + w), p.z + p.rz * (d + w)], i * 6);
-      // Verzögerung in den nächsten ~40 m → Farbe
-      const v0 = prof[i], v1 = prof[(i + 20) % N];
-      const dec = (v0 * v0 - v1 * v1) / 80;
-      const c = dec > 4 ? [0.95, 0.12, 0.1] : dec > 1.2 ? [1, 0.8, 0.1] : [0.15, 0.9, 0.35];
-      col.set([...c, ...c], i * 6);
-      const j = (i + 1) % N;
-      idx.push(i * 2, j * 2, i * 2 + 1, i * 2 + 1, j * 2, j * 2 + 1);
+      pos.set([p.x + p.rx * (d - w), yAt(d - w), p.z + p.rz * (d - w), p.x + p.rx * (d + w), yAt(d + w), p.z + p.rz * (d + w)], n * 6);
+      info.set([n * ds, prof[i], -1, n * ds, prof[i], 1], n * 6);
+      if (n < N) idx.push(n * 2, n * 2 + 2, n * 2 + 1, n * 2 + 1, n * 2 + 2, n * 2 + 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('info', new THREE.BufferAttribute(info, 3));
     geo.setIndex(idx);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { brakeOnly: { value: 0 } },
-      vertexShader: 'attribute vec3 color; varying vec3 vC; void main(){ vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform float brakeOnly; varying vec3 vC; void main(){ if (brakeOnly > 0.5 && vC.g > 0.85) discard; gl_FragColor = vec4(vC, 0.55); }',
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
+      uniforms: { brakeOnly: { value: 0 }, carS: { value: 0 }, carV: { value: 0 }, len: { value: tr.length } },
+      vertexShader: 'attribute vec3 info; varying vec3 vI; void main(){ vI = info; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform float brakeOnly, carS, carV, len; varying vec3 vI;
+        void main(){
+          float ahead = mod(vI.x - carS, len);
+          float show = smoothstep(2., 9., ahead) * (1. - smoothstep(150., 230., ahead));
+          if (show < .01) discard;
+          float r = carV / max(vI.y, 1.);
+          vec3 go = vec3(.03, .75, .16), lift = vec3(1., .55, .02), stop = vec3(1., .03, .02);
+          vec3 c = mix(mix(go, lift, smoothstep(.93, .99, r)), stop, smoothstep(1.02, 1.08, r));
+          if (brakeOnly > .5) show *= smoothstep(.93, .97, r);
+          float arrow = fract((vI.x + abs(vI.z) * .9) / 3.);          // Pfeilspitzen in Fahrtrichtung, stehen fest auf der Straße
+          float soft = fwidth(vI.x) / 3.;
+          float a = mix(smoothstep(.0, .06, arrow) * (1. - smoothstep(.5, .56, arrow)), .5, clamp(soft * 3., 0., 1.));
+          a *= 1. - smoothstep(.86, 1., abs(vI.z));
+          gl_FragColor = vec4(c, a * show * .8);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
     });
     this.lineMesh = new THREE.Mesh(geo, mat);
-    this.lineMesh.renderOrder = 1;
+    this.lineMesh.renderOrder = 2;
     this.lineMesh.frustumCulled = false;
     this.scene.add(this.lineMesh);
   }
@@ -902,6 +918,7 @@ export class Race {
     this.shared.dispose();
     if (this.fpsEl) this.fpsEl.remove();
     if (this.lineMesh) { this.lineMesh.geometry.dispose(); this.lineMesh.material.dispose(); }
+    this.tireFx.dispose();
     this.world.dispose();
     if (this.envRT) this.envRT.dispose();
     this.scene.clear();

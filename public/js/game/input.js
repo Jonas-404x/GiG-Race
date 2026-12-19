@@ -3,6 +3,10 @@
  * Liefert pro Spieler geglättete Werte: throttle, brake, steer, handbrake + Ereignisse (Schalten, Kamera, Reset).
  */
 
+import * as THREE from 'three';
+
+const _q = new THREE.Quaternion(), _l = new THREE.Vector3();
+
 export const KEYMAPS = {
   // Einzelspieler: beide Belegungen gleichzeitig
   solo: {
@@ -48,7 +52,7 @@ export class PlayerInput {
     for (const [k, v] of Object.entries({ steerAssist: 0.5, steerSpeed: 1, steerSens: 1, throttleRamp: 1, padDeadzone: 0.08, padCurve: 1.4, vibration: true })) if (settings[k] === undefined) settings[k] = v;
     if (settings.steerAssist === true) settings.steerAssist = 0.5; else if (settings.steerAssist === false) settings.steerAssist = 0;
     this.settings = settings;
-    this.throttle = 0; this.brake = 0; this.steer = 0; this.handbrake = 0;
+    this.throttle = 0; this.brake = 0; this.steer = 0; this.handbrake = 0; this.hold = 0;
     this.events = { shiftUp: false, shiftDown: false, cam: false, reset: false };
     this.look = false;
     this.usingPad = false;
@@ -67,7 +71,7 @@ export class PlayerInput {
 
   /**
    * dt in s, speed (m/s) für geschwindigkeitsabhängige Lenkung,
-   * yawRate / slipAngle optional für die Lenkhilfe (Gegenlenken).
+   * assistInfo.vehicle optional für die Lenkhilfe (Nachlauf: Räder richten sich nach der Fahrtrichtung aus).
    */
   update(dt, speed = 0, assistInfo = null) {
     const ev = this.events;
@@ -112,6 +116,12 @@ export class PlayerInput {
 
     // Lenkung
     const v = Math.abs(speed);
+    const help = Math.min(1, 2 * (+this.settings.steerAssist || 0)) * (assistInfo?.vehicle ? Math.min(1, Math.max(0, (v - 5) / 6)) : 0);
+    const want = this.usingPad ? Math.max(-1, Math.min(1, padSteer * this.settings.steerSens)) : kSteer;
+    // Tastendruck wird zur weichen Lenkbewegung, zurück und in die Gegenrichtung geht es schneller
+    const held = this.usingPad ? 14 : (want === 0 || want * this.hold < 0 ? 6.5 : 4) * this.settings.steerSpeed;
+    this.hold += Math.sign(want - this.hold) * Math.min(Math.abs(want - this.hold), held * dt);
+    const before = this.steer;
     if (this.usingPad && Math.abs(padSteer) > 0) {
       // Analog: Lenkbereich bei hoher Geschwindigkeit leicht reduzieren
       const lim = 1 / (1 + v * v / 2600);
@@ -129,6 +139,18 @@ export class PlayerInput {
       const rate = (kSteer !== 0 && Math.sign(kSteer) !== Math.sign(this.steer) ? 6.5 : 3.2) * this.settings.steerSpeed;
       const diff = target - this.steer;
       this.steer += Math.sign(diff) * Math.min(Math.abs(diff), rate * dt * (kSteer === 0 ? 1.6 : 1));
+    }
+    if (help > 0) {
+      /* Wie der Nachlauf am echten Auto: ohne Lenkbefehl zeigen die Räder dorthin, wohin die Vorderachse rollt (fängt das Heck ab).
+         Mit Lenkbefehl kommt höchstens der Schräglauf dazu, bei dem der Reifen am meisten Seitenkraft aufbaut. */
+      const car = assistInfo.vehicle, p = car.spec.phys;
+      _q.copy(car.quat).invert(); _l.copy(car.vel).applyQuaternion(_q);
+      const roll = Math.atan2(_l.x + car.angVel.y * car.axleF, Math.max(3, Math.abs(_l.z)));
+      const sens = this.usingPad ? 1 : 0.85 + 0.15 * this.settings.steerSens;
+      const angle = -roll + this.hold * p.tire.peakAngle * 0.95 * sens;
+      const goal = Math.max(-1, Math.min(1, angle / p.maxSteer)), diff = goal - before;
+      const soft = before + Math.sign(diff) * Math.min(Math.abs(diff), 5 * dt);
+      this.steer += (soft - this.steer) * help;
     }
     this.steer = Math.max(-1, Math.min(1, this.steer));
   }

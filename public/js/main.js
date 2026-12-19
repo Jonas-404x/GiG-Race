@@ -2,7 +2,7 @@
  * GiG-Race – Einstieg: Renderer, Showroom, Menüs, Garage, Rennsetup, Online-Lobby, Rennstart.
  */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Post } from './post.js';
 import { CARS, getCar, PAINT_PRESETS } from './cars/specs.js';
 import { buildCarModel, setCarEnvMap, preloadCar } from './cars/carModel.js';
 import { TRACKS } from './track/trackData.js';
@@ -23,7 +23,7 @@ const BOT_NAMES = ['Marchetti', 'Okafor', 'Lindqvist', 'Tanaka', 'Duarte', 'Nova
 
 const defaults = {
   name: 'Fahrer',
-  choice: [{ car: 'lp770', color: '#e8e8e4', accent: '#e10600', number: 7 }, { car: 'm3', color: '#1c69d4', accent: '#e8e8e4', number: 21 }],
+  choice: [{ car: 'lp770', color: '#2a2e33', accent: '#e0a800', number: 7 }, { car: 'm3', color: '#8c1216', accent: '#20242a', number: 21 }],
   race: { track: 'valle', mode: 'laps', laps: 5, minutes: 15, bots: 7, botLevel: 1, tireWear: 1, mandatoryPit: false, collisions: true, timeOfDay: 'day', finishWait: 60 },
   volume: 0.5
 };
@@ -31,6 +31,8 @@ let cfg = load();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || '{}');
+    // Alte Standardfarben einmalig gegen die neuen tauschen, selbst gewählte bleiben
+    if (s.rev !== 2) for (const c of s.choice || []) if (c && ['#e8e8e4', '#1c69d4'].includes(c.color)) { delete c.color; delete c.accent; }
     return {
       ...defaults, ...s,
       choice: [{ ...defaults.choice[0], ...(s.choice?.[0] || {}) }, { ...defaults.choice[1], ...(s.choice?.[1] || {}) }],
@@ -56,8 +58,25 @@ const app = {
 const canvas = $('#gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: cfg.gfx.antialias, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+const post = new Post(renderer);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+/** Fotostudio zum Spiegeln: dunkler Raum mit großen Lichtflächen, so zeichnen sich die Linien des Autos ab */
+function studio() {
+  const s = new THREE.Scene();
+  const add = (w, h, x, y, z, k, tint = 0xffffff) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(tint).multiplyScalar(k), side: THREE.DoubleSide }));
+    m.position.set(x, y, z); m.lookAt(0, 0.5, 0); s.add(m);
+  };
+  s.add(new THREE.Mesh(new THREE.BoxGeometry(24, 12, 24), new THREE.MeshBasicMaterial({ color: 0x15171b, side: THREE.BackSide })));
+  add(5, 12, 0, 5.6, 0.01, 5.5);                                 // große Lichtdecke
+  add(1, 9, -6, 4, 4, 7, 0xfff0e0); add(1, 9, 6, 4, -4, 5, 0xdfe9ff);
+  add(11, 1.1, 0, 2.2, 9.5, 5); add(11, 1.1, 0, 2.2, -9.5, 4, 0xe6eeff);
+  add(1.1, 7, 10, 2.5, 3, 3.5); add(1.1, 7, -10, 2.5, -3, 3.5);
+  add(22, 22, 0, -3, 0.01, 0.06);
+  return s;
+}
 
 const show = {
   scene: new THREE.Scene(),
@@ -66,7 +85,7 @@ const show = {
 };
 {
   const pm = new THREE.PMREMGenerator(renderer);
-  show.env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  show.env = pm.fromScene(studio(), 0.02).texture;
   pm.dispose();
   show.scene.environment = show.env;
   show.scene.background = new THREE.Color(0x0b0d10);
@@ -82,16 +101,16 @@ const show = {
     g.beginPath(); g.arc(256, 256, 150, 0, Math.PI * 2); g.stroke();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.1 }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, metalness: 0.1, envMap: show.env, envMapIntensity: 0.22 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   show.scene.add(floor);
-  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  const key = new THREE.DirectionalLight(0xffffff, 1.5);
   key.position.set(4, 8, 5); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
   key.shadow.radius = 4;
   show.scene.add(key);
-  const rim = new THREE.DirectionalLight(0xff4030, 0.45); rim.position.set(-6, 3, -5); show.scene.add(rim);
+  const rim = new THREE.DirectionalLight(0xff4030, 0.2); rim.position.set(-6, 3, -5); show.scene.add(rim);
   show.scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x101012, 0.35));
   show.turn = new THREE.Group(); show.scene.add(show.turn);
 }
@@ -123,20 +142,27 @@ function resizeShowroom() {
 }
 addEventListener('resize', () => { if (!app.race) resizeShowroom(); });
 
-canvas.addEventListener('pointerdown', (e) => { if (app.race) return; show.drag = true; show.lastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => {
+/* Auto von Hand drehen: überall ziehen, wo kein Bedienelement liegt (die Menüs liegen über der Zeichenfläche) */
+addEventListener('pointerdown', (e) => {
+  if (app.race || e.button !== 0 || !['menu', 'garage'].includes(currentScreen())) return;
+  if (e.target.closest('button, input, select, a, label, .car-list, .paint, .bar, .overlay')) return;
+  show.drag = true; show.lastX = e.clientX; show.rotVel = 0; show.rest = 4;
+  document.body.classList.add('turning');
+});
+addEventListener('pointermove', (e) => {
   if (!show.drag) return;
   const dx = e.clientX - show.lastX; show.lastX = e.clientX;
-  show.rot += dx * 0.008; show.rotVel = dx * 0.5;
+  show.rot += dx * 0.008; show.rotVel = Math.max(-5, Math.min(5, dx * 0.3));
 });
-canvas.addEventListener('pointerup', () => { show.drag = false; });
+for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, () => { show.drag = false; document.body.classList.remove('turning'); });
 
 let showT = performance.now();
 function showroomLoop(now) {
   if (app.race) return;
   requestAnimationFrame(showroomLoop);
   const dt = Math.min(0.05, (now - showT) / 1000); showT = now;
-  if (!show.drag) { show.rotVel += (0.18 - show.rotVel) * Math.min(1, dt * 1.5); show.rot += show.rotVel * dt; }
+  // Nach dem Loslassen ausrollen und kurz stehen bleiben, erst dann dreht sich das Auto wieder von allein
+  if (!show.drag) { show.rest = Math.max(0, (show.rest || 0) - dt); show.rotVel += ((show.rest > 0 ? 0 : 0.18) - show.rotVel) * Math.min(1, dt * 2.5); show.rot += show.rotVel * dt; }
   show.turn.rotation.y = show.rot;
   // Kamera-Ausschnitt je nach Screen (Menü: Auto rechts, Garage: Mitte)
   const scr = currentScreen();
@@ -146,7 +172,7 @@ function showroomLoop(now) {
   const dist = (show.carLen || 4.6) * (wide < 1.2 ? 2.4 : 1.75);
   show.cam.position.set(show.focusX + dist * 0.62, 1.55, dist * 0.78);
   show.cam.lookAt(show.focusX, 0.45, 0);
-  renderer.render(show.scene, show.cam);
+  post.render([{ scene: show.scene, camera: show.cam, rect: { x: 0, y: 0, w: innerWidth, h: innerHeight } }], innerWidth, innerHeight, { on: cfg.gfx.post, samples: cfg.gfx.antialias ? 4 : 0 });
 }
 function startShowroom() {
   renderer.setScissorTest(false);
@@ -205,7 +231,7 @@ function statBars(spec) {
   const hp = Math.round(p.peakPower / 745.7);
   const kmh = Math.round(p.topSpeed * 3.6);
   const ptw = p.peakPower / p.mass;
-  const drive = p.drive === 'awd' ? 'Allrad' : p.drive === 'fwd' ? 'Front' : 'Heck';
+  const drive = p.drive === 'AWD' ? 'Allrad' : p.drive === 'FWD' ? 'Front' : 'Heck';
   const grip = p.tire.mu * (1 + p.aero.clA * 0.12);
   const S = (label, val, w) => `<div class="stat"><span>${label}</span><b>${val}</b><i style="--w:${Math.round(Math.max(0.08, Math.min(1, w)) * 100)}%"></i></div>`;
   return S('Leistung', hp + ' PS', hp / 1100) + S('Spitze', kmh + ' km/h', (kmh - 180) / 200) + S('Gewicht', p.mass + ' kg', 1 - (p.mass - 1100) / 700)
@@ -423,7 +449,7 @@ function launchRace({ settings, entries, net = null, startAt = undefined }) {
       await Promise.all(entries.map(e => preloadCar(getCar(e.car).id, e.kind === 'local')));
       if (show.car) { show.turn.remove(show.car.root); show.car.dispose(); show.car = null; show.carKey = ''; }
       const track = getTrack(settings.track);
-      const race = new Race({
+      const race = new Race({ post,
         renderer, container: $('#race-ui'), track, settings, entries, net, startAt, prefs: cfg,
         onEnd: (results) => showResults(results)
       });

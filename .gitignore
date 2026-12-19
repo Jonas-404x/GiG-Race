@@ -10,3 +10,4 @@ node_modules/
 /index.html
 # Rohdateien der Automodelle
 /models-raw/
+/*.svg

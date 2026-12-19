@@ -65,6 +65,7 @@ class Wheel {
     this.load = 0;           // Radlast N
     this.slipRatio = 0;
     this.slipAngle = 0;
+    this.rho = 0;            // Ausnutzung: 1 = Haftungshöhepunkt, darüber rutscht der Reifen
     this.slipSpeed = 0;      // Rutschgeschwindigkeit m/s (für Sound/Effekte)
     this.fx = 0; this.fy = 0;
     this.surface = 0;
@@ -306,12 +307,14 @@ export class Vehicle {
     const tcLvl = this.assists.tc === true ? 2 : (+this.assists.tc || 0);
     if (tcLvl > 0 && this.gear !== 0) {
       let maxSlip = 0;
-      for (const w of this.wheels) if (w.driven && w.contact) maxSlip = Math.max(maxSlip, w.slipRatio * Math.sign(ratio || 1));
-      const lim = p.tire.peakSlip * [0, 1.7, 1.15, 0.85][tcLvl];
+      let side = 0;
+      for (const w of this.wheels) if (w.driven && w.contact) { maxSlip = Math.max(maxSlip, w.slipRatio * Math.sign(ratio || 1)); side = Math.max(side, Math.abs(w.slipAngle) / p.tire.peakAngle); }
+      // In der Kurve braucht der Reifen Reserve für die Seitenkraft: erlaubter Schlupf sinkt mit dem Schräglauf
+      const lim = p.tire.peakSlip * [0, 1.7, 1.15, 0.85][tcLvl] * (1 - [0, 0.2, 0.55, 0.7][tcLvl] * Math.min(1, side));
       if (maxSlip > lim) { tcFactor = Math.max(0, 1 - (maxSlip - lim) * (tcLvl === 1 ? 6 : 10)); this.tcActive = true; }
     }
     this.tcSmooth = this.tcSmooth === undefined ? 1 : this.tcSmooth + (tcFactor - this.tcSmooth) * Math.min(1, 120 * dt);
-    const thr = throttle * this.tcSmooth;
+    const thr = throttle * this.tcSmooth * (this.escActive ? this.escCut : 1);
     this.effThrottle = thr;
 
     let driveTorque = 0;
@@ -337,7 +340,8 @@ export class Vehicle {
       let t = w.front ? bt * p.brake.bias : bt * (1 - p.brake.bias);
       if (!w.front && inp.handbrake > 0) t = Math.max(t, p.brake.torque * 0.9 * inp.handbrake);
       if (absLvl > 0 && w.contact && speedAbs > 3 && brake > 0) {
-        const limit = -p.tire.peakSlip * [0, 1.6, 1.1, 0.85][absLvl];
+        // Hinten früher regeln (Bremskraftverteilung): das Heck muss beim Bremsen Seitenhalt behalten
+        const limit = -p.tire.peakSlip * [0, 1.6, 1.1, 0.85][absLvl] * (w.front ? 1 : 0.5);
         if (w.slipRatio < limit && !(inp.handbrake > 0 && !w.front)) {
           t *= Math.max(0.05, 1 - (limit - w.slipRatio) * 9);
           this.absActive = true;
@@ -345,6 +349,7 @@ export class Vehicle {
       }
       w.brakeTorque = t;
     }
+    this.stabilise(p);
 
     // ------------------------------------------------ Räder: Federung + Reifen
     const down = _v1.copy(up).negate();
@@ -439,6 +444,7 @@ export class Vehicle {
       const sx = slipRatio / tire.peakSlip;
       const sy = tanA / Math.tan(tire.peakAngle);
       const rho = Math.sqrt(sx * sx + sy * sy);
+      w.rho = rho;
       const fz = Math.min(fs, tire.maxLoad);
       const loadFactor = 1 - tire.loadSens * (fz / tire.refLoad - 1);
       const mu = tire.mu * (w.front ? 1 : (p.rearGrip || 1)) * Math.max(0.6, Math.min(1.15, loadFactor)) * SURF_GRIP[surf] * (1 - 0.14 * this.tireWear); // hinten breitere Reifen
@@ -509,6 +515,22 @@ export class Vehicle {
     _qi.copy(this.quat).invert();
     _v3.applyQuaternion(_qi);
     this.localG.lerp(_v3.divideScalar(G), Math.min(1, dt * 8));
+  }
+
+  /** Stabilitätsprogramm: bricht das Heck aus, bremst es nur das kurvenäußere Vorderrad und dreht das Auto so zurück. 0 aus · 1 sportlich · 2 voll */
+  stabilise(p) {
+    this.escActive = false;
+    const lvl = +this.assists.esc || 0;
+    if (!lvl || this.speed < 8) return;
+    _qi.copy(this.quat).invert();
+    _v3.copy(this.vel).applyQuaternion(_qi);
+    const beta = Math.atan2(_v3.x, Math.abs(_v3.z)), yaw = this.angVel.y;
+    const ex = Math.abs(beta) - (lvl === 2 ? 0.05 : 0.09);
+    if (ex <= 0 || beta * yaw >= 0) return;               // Heck wandert nicht (mehr) nach außen
+    const w = this.wheels[yaw > 0 ? 0 : 1];               // +X ist links: bei Linksdrehung liegt Rad 0 außen
+    w.brakeTorque += Math.min(1, ex * (lvl === 2 ? 14 : 8)) * p.brake.torque * 0.3;
+    this.escCut = Math.max(0.15, 1 - ex * (lvl === 2 ? 10 : 6));
+    this.escActive = true;
   }
 
   distributeTorque(T) {

@@ -64,13 +64,18 @@ const cache = new Map();             // "id|fassung" → Promise; fertige Daten 
 const ready = new Map();
 const infos = new Map();
 
+const ACCENT_CARS = new Set(['lp770']);   // nur hier: bei den anderen sind orange Flächen Blinker
+const _hsl = {};
+
 /** Alle undurchsichtigen Flächen ohne Textur in ein Netz mit Farbe je Punkt zusammenfassen: spart sehr viele Zeichenaufrufe */
-function pack(list) {
+function pack(list, id) {
   const plain = { metal: [], matt: [] }, out = [];
   for (const { role, geo, mat } of list) {
     const free = role.startsWith('k_') && !mat.map && !mat.normalMap && !mat.transparent && !mat.emissiveMap
       && mat.emissive.getHex() === 0 && !IS_TAIL.test(role) && !IS_HEAD.test(role);
     if (!free) { out.push({ role, geo, mat }); continue; }
+    // Gelbe Zierteile folgen der Akzentfarbe
+    if (ACCENT_CARS.has(id) && mat.color.getHSL(_hsl).s > 0.8 && _hsl.h > 0.05 && _hsl.h < 0.17) { out.push({ role: 'accent', geo, mat: null }); continue; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', geo.attributes.position);
     g.setAttribute('normal', geo.attributes.normal);
@@ -93,7 +98,7 @@ function pack(list) {
   }).flat();
 }
 
-function digest(gltf) {
+function digest(gltf, id) {
   const raw = { body: [], steer: [], wheel_f: [], wheel_r: [], brake_f: [], brake_r: [] };
   gltf.scene.updateMatrixWorld(true);
   for (const node of gltf.scene.children) {
@@ -109,7 +114,7 @@ function digest(gltf) {
     });
   }
   const parts = {};
-  for (const [k, l] of Object.entries(raw)) parts[k] = pack(l);
+  for (const [k, l] of Object.entries(raw)) parts[k] = pack(l, id);
   for (const l of Object.values(parts)) for (const e of l) if (e.mat) { e.mat.side = DS; reg(e.mat, 0.9); }
   return parts;
 }
@@ -117,7 +122,7 @@ function digest(gltf) {
 function loadVariant(id, v) {
   const key = id + '|' + v;
   if (!cache.has(key)) {
-    cache.set(key, getLoader().loadAsync(`/models/${id}${v ? '_' + v : ''}.glb`).then(g => { ready.set(key, digest(g)); })
+    cache.set(key, getLoader().loadAsync(`/models/${id}${v ? '_' + v : ''}.glb`).then(g => { ready.set(key, digest(g, id)); })
       .catch(e => { cache.delete(key); throw e; }));
   }
   return cache.get(key);
@@ -152,8 +157,9 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
 
   const R = roleMats();
   const own = {                                          // gehört nur diesem Auto
-    paint: reg(new THREE.MeshPhysicalMaterial({ color: livery.color || spec.defaultColor, roughness: 0.42, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04, side: DS }), 1),
+    paint: reg(new THREE.MeshPhysicalMaterial({ color: livery.color || spec.defaultColor, roughness: 0.32, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, side: DS }), 1),
     rim: std({ color: spec.rimColor || 0x2a2c30, roughness: 0.3, metalness: 0.85 }),
+    accent: std({ color: livery.accent || spec.defaultAccent, roughness: 0.35, metalness: 0.1 }, 0.8),
     caliper: std({ color: livery.accent || spec.defaultAccent, roughness: 0.4 }, 0.6),
     tail: std({ color: 0x5a0604, emissive: 0xff1a0e, emissiveIntensity: 0.5, roughness: 0.25 }),
     head: std({ color: 0xe6edf5, emissive: 0xdfeeff, emissiveIntensity: 0.5, roughness: 0.12 }),

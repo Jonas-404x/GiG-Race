@@ -32,7 +32,7 @@ const SPORT = [
     category: 'Sportwagen',
     desc: 'V12-Mittelmotor mit Allrad und 770 PS. Kreischt bis 8.500 U/min und beißt sich aus jeder Kurve.',
     sound: { cyl: 12, type: 'v12', pitch: 1.0 },
-    defaultColor: '#e8e8e4', defaultAccent: '#e10600',
+    defaultColor: '#2a2e33', defaultAccent: '#e0a800',
     phys: {
       mass: 1520, length: 4.92, width: 2.06, height: 1.14, cgHeight: 0.42, weightFront: 0.43,
       maxSteer: 0.43, drive: 'AWD', awdFront: 0.3, drivetrainEff: 0.88,
@@ -54,7 +54,7 @@ const SPORT = [
     category: 'Sportwagen',
     desc: 'Reihensechser-Sauger, Hinterradantrieb, perfekt ausbalanciert. Als Rennumbau mit viel Leistung gutmütig am Limit.',
     sound: { cyl: 6, type: 'i6turbo', pitch: 1.08 },
-    defaultColor: '#1c69d4', defaultAccent: '#f2c200',
+    defaultColor: '#8c1216', defaultAccent: '#20242a',
     phys: {
       mass: 1250, length: 4.49, width: 1.8, height: 1.35, cgHeight: 0.45, weightFront: 0.5,
       maxSteer: 0.43, drive: 'RWD', drivetrainEff: 0.88,
@@ -66,7 +66,7 @@ const SPORT = [
       aero: { cdA: 0.9, clA: 1.8, balance: 0.44 },
       tire: ROAD_TIRE,
       susp: trackSusp(115000, 100000, 42000, 26000),
-      rearGrip: 1.07, peakPower: 430000, topSpeed: 82
+      rearGrip: 1.1, peakPower: 430000, topSpeed: 82
     }
   },
   {
@@ -147,6 +147,7 @@ export const CAR_BY_ID = Object.fromEntries(CARS.map(c => [c.id, c]));
 export function getCar(id) { return CAR_BY_ID[id] || CARS[0]; }
 
 export const PAINT_PRESETS = [
-  '#c8102e', '#e10600', '#ff5a00', '#f2c200', '#7ac70c', '#00843d', '#00a19c', '#1c69d4',
-  '#0b1f4a', '#6a1b9a', '#e8e8e4', '#9aa0a6', '#3a3d42', '#111111', '#d4af37', '#ff3fa4'
+  '#f2f2ee', '#a9adb1', '#5c6167', '#2a2e33', '#0b0c0e', '#8c1216', '#c4141a', '#5a0d1c',
+  '#c9460c', '#e0a800', '#d9d02a', '#3f7d20', '#0f4a2c', '#13806f', '#1a4fb0', '#0c2350',
+  '#3b7fc4', '#8fb7d6', '#4a1f78', '#b02a63', '#7a5a36', '#c8b890', '#3d4a3a', '#6b2d1a'
 ];

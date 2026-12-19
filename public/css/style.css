@@ -276,3 +276,8 @@ kbd { display: inline-block; background: rgba(255,255,255,.08); border: 1px soli
 .settings-card .ov-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px 4px; }
 .settings-card .ov-head h2 { margin: 0; }
 .settings-card .settings { background: none; padding: 12px 24px 24px; overflow: auto; }
+
+/* Auto in Menü und Garage von Hand drehen */
+#scr-garage, #scr-menu { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.car-list, .paint, .bar { cursor: default; }
+body.turning, body.turning * { cursor: grabbing !important; }

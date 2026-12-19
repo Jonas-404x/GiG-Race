@@ -44,6 +44,7 @@ function body(cfg, inRace) {
       ${row('Renderauflösung', slider('gfx.renderScale', g.renderScale, 0.4, 1, 0.05, pct), 'Weniger = deutlich schneller')}
       ${row('Max. Pixeldichte', slider('gfx.maxDpr', g.maxDpr, 1, 3, 0.25, FMT['gfx.maxDpr']), 'Für hochauflösende Bildschirme')}
       ${row('Kantenglättung', onoff('gfx.antialias', g.antialias), 'Nach Änderung Seite neu laden')}
+      ${row('Lichtschein &amp; Farbstimmung', onoff('gfx.post', g.post), 'Aus = schneller')}
       ${row('Bildrate begrenzen', seg('gfx.fpsCap', [[0, 'Frei'], [30, '30'], [60, '60'], [120, '120'], [144, '144']], g.fpsCap), 'Spart Strom und Wärme')}
       ${row('FPS anzeigen', onoff('gfx.showFps', g.showFps))}</div>
     <div class="card"><h3>Welt</h3>
@@ -55,7 +56,6 @@ function body(cfg, inRace) {
       ${row('Tribünen, Schilder, Banden', onoff('gfx.details', g.details))}</div>
     <div class="card"><h3>Fahrzeuge</h3>
       ${row('Fahrzeugdetail', seg('gfx.carDetail', [[0, 'Niedrig'], [1, 'Normal'], [2, 'Hoch']], g.carDetail), 'Niedrig: immer die einfache Karosserie')}
-      ${row('Innenraum &amp; Cockpit', onoff('gfx.interior', g.interior))}
       ${row('Lackreflexionen', onoff('gfx.reflections', g.reflections))}
       ${row('Einfache Materialien', onoff('gfx.simpleMaterials', g.simpleMaterials), 'Für Onboard-Grafik')}</div>`;
   }
@@ -69,7 +69,7 @@ function body(cfg, inRace) {
       ${row('HUD-Größe', slider('view.hudScale', v.hudScale, 0.7, 1.4, 0.05, pct))}
       ${row('Streckenkarte', onoff('view.minimap', v.minimap))}
       ${row('Rangliste', onoff('view.leaderboard', v.leaderboard))}
-      ${row('Ideallinie', seg('view.racingLine', [['off', 'Aus'], ['brake', 'Nur Bremszonen'], ['full', 'Komplett']], v.racingLine), 'Grün = Gas, Gelb = lupfen, Rot = bremsen')}</div>`;
+      ${row('Ideallinie', seg('view.racingLine', [['off', 'Aus'], ['brake', 'Nur Bremszonen'], ['full', 'Komplett']], v.racingLine), 'Passt sich deinem Tempo an: Grün = Gas, Gelb = lupfen, Rot = bremsen')}</div>`;
   if (currentTab === 'sound') return `
     <div class="card"><h3>Lautstärke</h3>
       ${row('Gesamt', slider('volume', cfg.volume, 0, 1, 0.01, pct))}

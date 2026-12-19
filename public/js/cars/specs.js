@@ -1,12 +1,13 @@
 /*
  * GiG-Race – Fahrzeugdaten
  * Physikwerte orientieren sich an realen GT3-/Sportwagen-Kennzahlen.
- * Design ist an bekannten Fahrzeugtypen angelehnt, ohne echte Namen oder Logos.
+ * id = Dateiname in public/models. Radstand, Spur und Radgröße stammen aus den Modelldaten (<id>.json).
  */
 
+import { MODELS } from './models.js';
+
 const GT3_TIRE = { mu: 1.62, loadSens: 0.11, refLoad: 3800, maxLoad: 12000, peakSlip: 0.095, peakAngle: 0.105 };
-const ROAD_TIRE = { mu: 1.22, loadSens: 0.09, refLoad: 4200, maxLoad: 12000, peakSlip: 0.12, peakAngle: 0.13 };
-const VINTAGE_TIRE = { mu: 1.02, loadSens: 0.08, refLoad: 3500, maxLoad: 10000, peakSlip: 0.14, peakAngle: 0.16 };
+const ROAD_TIRE = { mu: 1.38, loadSens: 0.09, refLoad: 4200, maxLoad: 12000, peakSlip: 0.12, peakAngle: 0.13 };
 
 function gt3Susp(springF, springR, arbF, arbR) {
   return {
@@ -15,158 +16,132 @@ function gt3Susp(springF, springR, arbF, arbR) {
   };
 }
 
-export const CARS = [
+/** Straßensportwagen auf Rennstreckenfahrwerk und Semislicks */
+function trackSusp(springF, springR, arbF, arbR) {
+  return {
+    front: { spring: springF, bump: 4600, rebound: 7200, arb: arbF, droop: 0.08, bumpTravel: 0.06 },
+    rear: { spring: springR, bump: 4600, rebound: 7200, arb: arbR, droop: 0.08, bumpTravel: 0.06 }
+  };
+}
+
+const SPORT = [
   {
-    id: 'corsa',
-    name: 'Rosso Corsa 296',
-    short: 'CORSA R6',
-    category: 'GT3',
-    desc: 'Italienischer Mittelmotor-GT3 mit V6-Biturbo. Geschmeidige Linien, sehr ausgewogen, verzeiht viel.',
-    sound: { cyl: 6, type: 'v6turbo', pitch: 1.0 },
-    style: 'corsa',
-    defaultColor: '#c8102e', defaultAccent: '#f5d000',
+    id: 'lp770',
+    name: 'Lamborghini Centenario LP 770-4',
+    short: 'CENTENARIO',
+    category: 'Sportwagen',
+    desc: 'V12-Mittelmotor mit Allrad und 770 PS. Kreischt bis 8.500 U/min und beißt sich aus jeder Kurve.',
+    sound: { cyl: 12, type: 'v12', pitch: 1.0 },
+    defaultColor: '#e8e8e4', defaultAccent: '#e10600',
     phys: {
-      mass: 1290, length: 4.65, width: 2.05, height: 1.17, cgHeight: 0.42, weightFront: 0.45,
-      wheelbase: 2.66, trackF: 1.70, trackR: 1.66, wheelRadiusF: 0.345, wheelRadiusR: 0.355, wheelInertia: 1.3,
-      maxSteer: 0.42, drive: 'RWD', drivetrainEff: 0.88,
-      engine: { idle: 1100, launch: 4200, shiftUp: 7750, limiter: 8000, brakeTorque: 90,
-        curve: [[1000, 330], [2500, 560], [3500, 640], [6000, 650], [7200, 600], [8000, 520]] },
-      gears: [3.08, 2.31, 1.84, 1.52, 1.29, 1.11], reverse: 3.0, finalDrive: 3.25, shiftTime: 0.06,
+      mass: 1520, length: 4.92, width: 2.06, height: 1.14, cgHeight: 0.42, weightFront: 0.43,
+      maxSteer: 0.43, drive: 'AWD', awdFront: 0.3, drivetrainEff: 0.88,
+      engine: { idle: 1000, launch: 4600, shiftUp: 8250, limiter: 8600, brakeTorque: 105,
+        curve: [[1000, 420], [3000, 590], [5500, 690], [7000, 670], [8000, 640], [8600, 560]] },
+      gears: [3.1, 2.3, 1.82, 1.5, 1.26, 1.06, 0.9], reverse: 3.0, finalDrive: 3.2, shiftTime: 0.07,
       lsd: { power: 0.45, coast: 0.3, preload: 60 },
-      brake: { torque: 6200, bias: 0.57 },
-      aero: { cdA: 1.10, clA: 3.3, balance: 0.42 },
-      tire: GT3_TIRE,
-      susp: gt3Susp(165000, 150000, 52000, 36000),
-      rearGrip: 1.08, peakPower: 455000, topSpeed: 82
-    }
-  },
-  {
-    id: 'furia',
-    name: 'Toro Furia V10',
-    short: 'FURIA EVO',
-    category: 'GT3',
-    desc: 'Kantiger Keil mit Saugmotor-V10 und schreiendem Sound. Viel Traktion, aggressiv auf der Bremse.',
-    sound: { cyl: 10, type: 'v10', pitch: 1.0 },
-    style: 'furia',
-    defaultColor: '#7ac70c', defaultAccent: '#111111',
-    phys: {
-      mass: 1300, length: 4.55, width: 2.08, height: 1.16, cgHeight: 0.41, weightFront: 0.42,
-      wheelbase: 2.65, trackF: 1.72, trackR: 1.68, wheelRadiusF: 0.345, wheelRadiusR: 0.355, wheelInertia: 1.3,
-      maxSteer: 0.42, drive: 'RWD', drivetrainEff: 0.88,
-      engine: { idle: 1200, launch: 4800, shiftUp: 8350, limiter: 8600, brakeTorque: 100,
-        curve: [[1000, 300], [3000, 470], [5000, 530], [6500, 560], [7800, 530], [8600, 470]] },
-      gears: [3.15, 2.38, 1.90, 1.57, 1.33, 1.14], reverse: 3.0, finalDrive: 3.12, shiftTime: 0.06,
-      lsd: { power: 0.5, coast: 0.32, preload: 70 },
-      brake: { torque: 6300, bias: 0.58 },
-      aero: { cdA: 1.14, clA: 3.4, balance: 0.41 },
-      tire: GT3_TIRE,
-      susp: gt3Susp(170000, 155000, 55000, 34000),
-      rearGrip: 1.07, peakPower: 450000, topSpeed: 81
-    }
-  },
-  {
-    id: 'speer',
-    name: 'Speer 911 R',
-    short: 'SPEER 9R',
-    category: 'GT3',
-    desc: 'Heckmotor-Boxer mit 9.400 U/min. Brutale Traktion beim Herausbeschleunigen, Heck will tanzen.',
-    sound: { cyl: 6, type: 'flat6', pitch: 1.12 },
-    style: 'speer',
-    defaultColor: '#e8e8e4', defaultAccent: '#d01c1f',
-    phys: {
-      mass: 1280, length: 4.62, width: 2.04, height: 1.22, cgHeight: 0.43, weightFront: 0.39,
-      wheelbase: 2.46, trackF: 1.66, trackR: 1.64, wheelRadiusF: 0.34, wheelRadiusR: 0.36, wheelInertia: 1.3,
-      maxSteer: 0.43, drive: 'RWD', drivetrainEff: 0.89,
-      engine: { idle: 1200, launch: 5000, shiftUp: 9150, limiter: 9400, brakeTorque: 95,
-        curve: [[1000, 280], [3000, 420], [5000, 470], [6500, 500], [8500, 480], [9400, 430]] },
-      gears: [3.3, 2.45, 1.95, 1.62, 1.38, 1.19], reverse: 3.0, finalDrive: 3.05, shiftTime: 0.055,
-      lsd: { power: 0.55, coast: 0.35, preload: 80 },
-      brake: { torque: 6100, bias: 0.6 },
-      aero: { cdA: 1.12, clA: 3.2, balance: 0.4 },
-      tire: GT3_TIRE,
-      susp: gt3Susp(160000, 165000, 60000, 30000),
-      rearGrip: 1.12, peakPower: 440000, topSpeed: 81
-    }
-  },
-  {
-    id: 'bavaria',
-    name: 'Bavaria M-GT3',
-    short: 'BAVARIA M',
-    category: 'GT3',
-    desc: 'Frontmotor-Coupé mit Reihensechser-Turbo. Lang, stabil, gewaltiges Drehmoment aus dem Keller.',
-    sound: { cyl: 6, type: 'i6turbo', pitch: 0.9 },
-    style: 'bavaria',
-    defaultColor: '#1c69d4', defaultAccent: '#ffffff',
-    phys: {
-      mass: 1330, length: 4.95, width: 2.05, height: 1.24, cgHeight: 0.44, weightFront: 0.5,
-      wheelbase: 2.92, trackF: 1.68, trackR: 1.66, wheelRadiusF: 0.345, wheelRadiusR: 0.355, wheelInertia: 1.3,
-      maxSteer: 0.42, drive: 'RWD', drivetrainEff: 0.88,
-      engine: { idle: 1000, launch: 4000, shiftUp: 7050, limiter: 7300, brakeTorque: 110,
-        curve: [[1000, 380], [2200, 620], [3000, 680], [5500, 680], [6600, 610], [7300, 540]] },
-      gears: [2.95, 2.20, 1.76, 1.46, 1.24, 1.07], reverse: 3.0, finalDrive: 3.2, shiftTime: 0.065,
-      lsd: { power: 0.45, coast: 0.3, preload: 60 },
-      brake: { torque: 6400, bias: 0.59 },
-      aero: { cdA: 1.18, clA: 3.3, balance: 0.43 },
-      tire: GT3_TIRE,
-      susp: gt3Susp(170000, 150000, 50000, 38000),
-      rearGrip: 1.04, peakPower: 450000, topSpeed: 80
-    }
-  },
-  {
-    id: 'hyper',
-    name: 'Stradale Hyper',
-    short: 'HYPER SF',
-    category: 'Hypercar',
-    desc: 'Straßen-Hypercar mit Hybrid-Allrad und über 1.000 PS. Rakete auf der Geraden, schwer in engen Kurven.',
-    sound: { cyl: 8, type: 'v8turbo', pitch: 1.0 },
-    style: 'hyper',
-    defaultColor: '#f2c200', defaultAccent: '#111111',
-    phys: {
-      mass: 1620, length: 4.72, width: 2.02, height: 1.18, cgHeight: 0.45, weightFront: 0.44,
-      wheelbase: 2.65, trackF: 1.68, trackR: 1.65, wheelRadiusF: 0.35, wheelRadiusR: 0.36, wheelInertia: 1.4,
-      maxSteer: 0.45, drive: 'AWD', awdFront: 0.32, drivetrainEff: 0.86,
-      engine: { idle: 950, launch: 3800, shiftUp: 7800, limiter: 8100, brakeTorque: 110,
-        curve: [[1000, 600], [2000, 880], [3000, 960], [6500, 960], [7400, 880], [8100, 780]] },
-      gears: [3.4, 2.5, 1.95, 1.58, 1.3, 1.08, 0.9, 0.78], reverse: 3.0, finalDrive: 3.25, shiftTime: 0.05,
-      lsd: { power: 0.4, coast: 0.25, preload: 50 },
-      brake: { torque: 7200, bias: 0.65 },
-      aero: { cdA: 0.78, clA: 1.2, balance: 0.45 },
+      brake: { torque: 6900, bias: 0.6 },
+      aero: { cdA: 0.92, clA: 1.9, balance: 0.43 },
       tire: ROAD_TIRE,
-      susp: {
-        front: { spring: 85000, bump: 4200, rebound: 6600, arb: 38000, droop: 0.09, bumpTravel: 0.07 },
-        rear: { spring: 90000, bump: 4400, rebound: 6800, arb: 30000, droop: 0.09, bumpTravel: 0.07 }
-      },
-      rearGrip: 1.1, peakPower: 740000, topSpeed: 94
+      susp: trackSusp(120000, 125000, 45000, 32000),
+      rearGrip: 1.09, peakPower: 566000, topSpeed: 93
     }
   },
   {
-    id: 'classico',
-    name: 'Classico 62',
-    short: 'CLASSICO',
-    category: 'Klassiker',
-    desc: 'Legendärer Frontmotor-GT der 60er mit V12. Schmale Reifen, kein Abtrieb – pure Fahrkunst.',
-    sound: { cyl: 12, type: 'v12', pitch: 0.95 },
-    style: 'classico',
-    defaultColor: '#a8001c', defaultAccent: '#f0f0f0',
+    id: 'm3',
+    name: 'BMW M3 E46',
+    short: 'M3 E46',
+    category: 'Sportwagen',
+    desc: 'Reihensechser-Sauger, Hinterradantrieb, perfekt ausbalanciert. Als Rennumbau mit viel Leistung gutmütig am Limit.',
+    sound: { cyl: 6, type: 'i6turbo', pitch: 1.08 },
+    defaultColor: '#1c69d4', defaultAccent: '#f2c200',
     phys: {
-      mass: 1060, length: 4.4, width: 1.72, height: 1.22, cgHeight: 0.5, weightFront: 0.52,
-      wheelbase: 2.4, trackF: 1.38, trackR: 1.38, wheelRadiusF: 0.33, wheelRadiusR: 0.33, wheelInertia: 1.0,
-      maxSteer: 0.5, drive: 'RWD', drivetrainEff: 0.86,
-      engine: { idle: 900, launch: 3500, shiftUp: 7300, limiter: 7600, brakeTorque: 70,
-        curve: [[1000, 180], [3000, 270], [5000, 310], [6200, 305], [7000, 285], [7600, 255]] },
-      gears: [2.8, 1.95, 1.48, 1.18, 1.0], reverse: 3.0, finalDrive: 4.0, shiftTime: 0.12,
-      lsd: { power: 0.3, coast: 0.15, preload: 30 },
-      brake: { torque: 3600, bias: 0.64 },
-      aero: { cdA: 0.72, clA: 0.0, balance: 0.5 },
-      tire: VINTAGE_TIRE,
-      susp: {
-        front: { spring: 55000, bump: 3200, rebound: 4800, arb: 20000, droop: 0.1, bumpTravel: 0.08 },
-        rear: { spring: 50000, bump: 3000, rebound: 4600, arb: 9000, droop: 0.1, bumpTravel: 0.08 }
-      },
-      rearGrip: 1.07, peakPower: 225000, topSpeed: 72
+      mass: 1250, length: 4.49, width: 1.8, height: 1.35, cgHeight: 0.45, weightFront: 0.5,
+      maxSteer: 0.43, drive: 'RWD', drivetrainEff: 0.88,
+      engine: { idle: 1000, launch: 4200, shiftUp: 7900, limiter: 8200, brakeTorque: 90,
+        curve: [[1000, 330], [2500, 500], [4000, 590], [6000, 600], [7300, 560], [8200, 470]] },
+      gears: [3.1, 2.25, 1.75, 1.42, 1.18, 1.0], reverse: 3.0, finalDrive: 3.35, shiftTime: 0.07,
+      lsd: { power: 0.45, coast: 0.3, preload: 60 },
+      brake: { torque: 5900, bias: 0.6 },
+      aero: { cdA: 0.9, clA: 1.8, balance: 0.44 },
+      tire: ROAD_TIRE,
+      susp: trackSusp(115000, 100000, 42000, 26000),
+      rearGrip: 1.07, peakPower: 430000, topSpeed: 82
+    }
+  },
+  {
+    id: 'r34',
+    name: 'Nissan Skyline GT-R R34',
+    short: 'GT-R R34',
+    category: 'Sportwagen',
+    desc: 'Biturbo-Reihensechser mit Allrad. Wenig Show, brutal schnell aus engen Kurven.',
+    sound: { cyl: 6, type: 'i6turbo', pitch: 0.95 },
+    defaultColor: '#0b1f4a', defaultAccent: '#d4af37',
+    phys: {
+      mass: 1400, length: 4.56, width: 1.8, height: 1.33, cgHeight: 0.46, weightFront: 0.53,
+      maxSteer: 0.43, drive: 'AWD', awdFront: 0.35, drivetrainEff: 0.88,
+      engine: { idle: 950, launch: 4400, shiftUp: 7700, limiter: 8000, brakeTorque: 95,
+        curve: [[1000, 300], [2800, 560], [4200, 680], [6000, 670], [7200, 600], [8000, 500]] },
+      gears: [3.2, 2.3, 1.78, 1.45, 1.2, 1.0], reverse: 3.0, finalDrive: 3.3, shiftTime: 0.07,
+      lsd: { power: 0.45, coast: 0.3, preload: 60 },
+      brake: { torque: 6300, bias: 0.6 },
+      aero: { cdA: 0.95, clA: 1.8, balance: 0.45 },
+      tire: ROAD_TIRE,
+      susp: trackSusp(125000, 110000, 36000, 34000),
+      rearGrip: 1.06, peakPower: 470000, topSpeed: 83
     }
   }
 ];
+
+/* ------------------------------------------------------------------ GT3
+ * Erscheinen im Spiel, sobald ihr Modell mit tools/import-cars.mjs aufbereitet wurde. */
+function gt3(id, name, short, desc, sound, color, accent, p) {
+  return {
+    id, name, short, category: 'GT3', desc, sound, defaultColor: color, defaultAccent: accent,
+    phys: {
+      cgHeight: 0.42, maxSteer: 0.42, drive: 'RWD', drivetrainEff: 0.88, reverse: 3.0, shiftTime: 0.06,
+      lsd: { power: 0.47, coast: 0.31, preload: 65 }, brake: { torque: 6250, bias: 0.585 },
+      aero: { cdA: 1.13, clA: 3.3, balance: 0.42 }, tire: GT3_TIRE, susp: gt3Susp(168000, 152000, 53000, 36000),
+      rearGrip: 1.07, peakPower: 450000, topSpeed: 81, ...p
+    }
+  };
+}
+const V8 = { idle: 1000, launch: 4200, shiftUp: 7250, limiter: 7500, brakeTorque: 105, curve: [[1000, 380], [2500, 590], [3500, 650], [5500, 655], [6800, 600], [7500, 530]] };
+const GT3 = [
+  gt3('ferrari296', 'Ferrari 296 GT3', '296 GT3', 'Mittelmotor mit V6-Biturbo. Sehr ausgewogen, verzeiht viel.', { cyl: 6, type: 'v6turbo', pitch: 1 }, '#c8102e', '#f5d000',
+    { mass: 1290, length: 4.65, width: 2.05, height: 1.17, weightFront: 0.45,
+      engine: { idle: 1100, launch: 4200, shiftUp: 7750, limiter: 8000, brakeTorque: 90, curve: [[1000, 330], [2500, 560], [3500, 640], [6000, 650], [7200, 600], [8000, 520]] },
+      gears: [3.08, 2.31, 1.84, 1.52, 1.29, 1.11], finalDrive: 3.25, rearGrip: 1.08, topSpeed: 82 }),
+  gt3('huracan', 'Lamborghini Huracán GT3 EVO', 'HURACÁN', 'V10-Saugmotor mit schreiendem Sound. Viel Traktion, aggressiv auf der Bremse.', { cyl: 10, type: 'v10', pitch: 1 }, '#7ac70c', '#111111',
+    { mass: 1300, length: 4.55, width: 2.08, height: 1.16, weightFront: 0.42,
+      engine: { idle: 1200, launch: 4800, shiftUp: 8350, limiter: 8600, brakeTorque: 100, curve: [[1000, 300], [3000, 470], [5000, 530], [6500, 560], [7800, 530], [8600, 470]] },
+      gears: [3.15, 2.38, 1.90, 1.57, 1.33, 1.14], finalDrive: 3.12, susp: gt3Susp(170000, 155000, 55000, 34000) }),
+  gt3('porsche992', 'Porsche 911 GT3 R (992)', '911 GT3 R', 'Heckmotor-Boxer mit hoher Drehzahl. Brutale Traktion, das Heck will tanzen.', { cyl: 6, type: 'flat6', pitch: 1.12 }, '#e8e8e4', '#d01c1f',
+    { mass: 1280, length: 4.62, width: 2.04, height: 1.22, cgHeight: 0.43, weightFront: 0.4,
+      engine: { idle: 1200, launch: 5000, shiftUp: 9150, limiter: 9400, brakeTorque: 95, curve: [[1000, 280], [3000, 420], [5000, 470], [6500, 500], [8500, 480], [9400, 430]] },
+      gears: [3.3, 2.45, 1.95, 1.62, 1.38, 1.19], finalDrive: 3.05, susp: gt3Susp(160000, 165000, 60000, 30000), rearGrip: 1.12 }),
+  gt3('m4gt3', 'BMW M4 GT3', 'M4 GT3', 'Frontmotor mit Biturbo-Reihensechser. Lang, stabil, viel Drehmoment von unten.', { cyl: 6, type: 'i6turbo', pitch: 0.9 }, '#1c69d4', '#ffffff',
+    { mass: 1330, length: 5.02, width: 2.04, height: 1.30, cgHeight: 0.44, weightFront: 0.5,
+      engine: { idle: 1000, launch: 4000, shiftUp: 7050, limiter: 7300, brakeTorque: 110, curve: [[1000, 380], [2200, 620], [3000, 680], [5500, 680], [6600, 610], [7300, 540]] },
+      gears: [2.95, 2.20, 1.76, 1.46, 1.24, 1.07], finalDrive: 3.2, rearGrip: 1.04, topSpeed: 80 }),
+  gt3('amg', 'Mercedes-AMG GT3 Evo', 'AMG GT3', 'Großer V8 vorn, Fahrer fast auf der Hinterachse. Donnert und liegt satt.', { cyl: 8, type: 'v8turbo', pitch: 0.95 }, '#9aa0a6', '#00a19c',
+    { mass: 1320, length: 4.75, width: 2.05, height: 1.24, cgHeight: 0.43, weightFront: 0.48, engine: V8, gears: [3.0, 2.25, 1.8, 1.49, 1.26, 1.09], finalDrive: 3.2 }),
+  gt3('r8', 'Audi R8 LMS GT3', 'R8 LMS', 'V10-Mittelmotor, präzise und berechenbar. Guter Allrounder für jede Strecke.', { cyl: 10, type: 'v10', pitch: 0.96 }, '#e8e8e4', '#e10600',
+    { mass: 1295, length: 4.60, width: 2.00, height: 1.17, weightFront: 0.43,
+      engine: { idle: 1200, launch: 4800, shiftUp: 8300, limiter: 8550, brakeTorque: 100, curve: [[1000, 300], [3000, 475], [5000, 535], [6500, 560], [7800, 530], [8550, 470]] },
+      gears: [3.12, 2.36, 1.89, 1.56, 1.32, 1.13], finalDrive: 3.14 }),
+  gt3('mclaren720', 'McLaren 720S GT3', '720S GT3', 'Leichter Biturbo-V8 mit Karbon-Chassis. Pfeilschnell in schnellen Kurven.', { cyl: 8, type: 'v8turbo', pitch: 1.1 }, '#ff5a00', '#1c69d4',
+    { mass: 1285, length: 4.66, width: 2.04, height: 1.20, cgHeight: 0.41, weightFront: 0.43, engine: V8, gears: [3.02, 2.28, 1.82, 1.5, 1.27, 1.1], finalDrive: 3.2, aero: { cdA: 1.1, clA: 3.35, balance: 0.42 } }),
+  gt3('vantage', 'Aston Martin Vantage GT3', 'VANTAGE', 'Frontmotor-V8 mit gutmütigem Heck. Stark beim Herausbeschleunigen.', { cyl: 8, type: 'v8turbo', pitch: 0.88 }, '#00843d', '#7ac70c',
+    { mass: 1310, length: 4.65, width: 2.03, height: 1.24, cgHeight: 0.43, weightFront: 0.49, engine: V8, gears: [3.0, 2.24, 1.79, 1.48, 1.25, 1.08], finalDrive: 3.22 })
+];
+
+/* Radstand, Spur und Radgröße kommen aus den Modelldaten, damit Physik und Bild zusammenpassen */
+export const CARS = [...GT3, ...SPORT].filter(c => MODELS[c.id]).map(c => {
+  const { f, r } = MODELS[c.id];
+  Object.assign(c.phys, { wheelbase: f.z - r.z, trackF: 2 * f.x, trackR: 2 * r.x, wheelRadiusF: f.r, wheelRadiusR: r.r, wheelInertia: 1.3 });
+  return c;
+});
 
 export const CAR_BY_ID = Object.fromEntries(CARS.map(c => [c.id, c]));
 export function getCar(id) { return CAR_BY_ID[id] || CARS[0]; }

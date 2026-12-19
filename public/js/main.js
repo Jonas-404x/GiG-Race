@@ -4,8 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CARS, getCar, PAINT_PRESETS } from './cars/specs.js';
-import { buildCarModel, setCarEnvMap } from './cars/carModel.js';
-import { preloadBaked } from './cars/bakedCar.js';
+import { buildCarModel, setCarEnvMap, preloadCar } from './cars/carModel.js';
 import { TRACKS } from './track/trackData.js';
 import { Track } from './track/track.js';
 import { PlayerInput } from './game/input.js';
@@ -24,7 +23,7 @@ const BOT_NAMES = ['Marchetti', 'Okafor', 'Lindqvist', 'Tanaka', 'Duarte', 'Nova
 
 const defaults = {
   name: 'Fahrer',
-  choice: [{ car: 'corsa', color: '#c8102e', accent: '#111111', number: 7 }, { car: 'bavaria', color: '#1c69d4', accent: '#e8e8e4', number: 21 }],
+  choice: [{ car: 'lp770', color: '#e8e8e4', accent: '#e10600', number: 7 }, { car: 'm3', color: '#1c69d4', accent: '#e8e8e4', number: 21 }],
   race: { track: 'valle', mode: 'laps', laps: 5, minutes: 15, bots: 7, botLevel: 1, tireWear: 1, mandatoryPit: false, collisions: true, timeOfDay: 'day', finishWait: 60 },
   volume: 0.5
 };
@@ -92,21 +91,21 @@ const show = {
   Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
   key.shadow.radius = 4;
   show.scene.add(key);
-  const rim = new THREE.DirectionalLight(0xff4030, 1.4); rim.position.set(-6, 3, -5); show.scene.add(rim);
+  const rim = new THREE.DirectionalLight(0xff4030, 0.45); rim.position.set(-6, 3, -5); show.scene.add(rim);
   show.scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x101012, 0.35));
   show.turn = new THREE.Group(); show.scene.add(show.turn);
 }
 
-function showroomCar(choice) {
+async function showroomCar(choice) {
   const key = `${choice.car}|${choice.color}|${choice.accent}|${choice.number}`;
   if (key === show.carKey) return;
   show.carKey = key;
+  const spec = getCar(choice.car);
+  try { await preloadCar(spec.id, true); } catch { show.carKey = ''; toast('Auto konnte nicht geladen werden. Internet prüfen und erneut wählen.', 4000); return; }
+  if (show.carKey !== key || app.race) return;   // inzwischen anderes Auto gewählt oder Rennen gestartet
   if (show.car) { show.turn.remove(show.car.root); show.car.dispose(); }
   setCarEnvMap(show.env);
-  const spec = getCar(choice.car);
   const m = buildCarModel(spec, { color: choice.color, accent: choice.accent, number: choice.number });
-  m.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-  m.root.position.y = spec.phys.cgHeight + 0.02;
   // Räder auf Boden stellen: syncSimple mit Ruheposition
   m.syncSimple(m.root.position, new THREE.Quaternion(), 0, 0, false);
   m.root.position.set(0, spec.phys.cgHeight + 0.02, 0);
@@ -220,7 +219,7 @@ function renderGarage() {
   $('#garage-next').textContent = app.garageReturn === 'lobby' ? 'Übernehmen ›' : (app.mode === 'split' && slot === 0) ? 'Spieler 2 ›' : app.mode === 'online' ? 'Weiter zu Online ›' : 'Weiter ›';
   $('#g-name').value = slot === 0 ? cfg.name : (cfg.name2 || 'Spieler 2');
   $('#g-number').value = ch.number;
-  $('#car-list').innerHTML = CARS.map(c => `<button class="car-item${c.id === ch.car ? ' sel' : ''}" data-car="${c.id}"><b>${escapeHtml(c.name)}</b><em>${escapeHtml(c.category)}</em><small>${Math.round(c.phys.peakPower / 745.7)} PS · ${c.phys.mass} kg · ${c.phys.drive === 'awd' ? 'Allrad' : 'Heck'}</small></button>`).join('');
+  $('#car-list').innerHTML = CARS.map(c => `<button class="car-item${c.id === ch.car ? ' sel' : ''}" data-car="${c.id}"><b>${escapeHtml(c.name)}</b><em>${escapeHtml(c.category)}</em><small>${Math.round(c.phys.peakPower / 745.7)} PS · ${c.phys.mass} kg · ${c.phys.drive === 'AWD' ? 'Allrad' : 'Heck'}</small></button>`).join('');
   const spec = getCar(ch.car);
   $('#car-cat').textContent = spec.category;
   $('#car-name').textContent = spec.name;
@@ -378,11 +377,9 @@ function settingsChanged(path) {
 /* ================================================================ Rennen */
 function randomBots(n, takenNumbers) {
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
-  const bots = [];
+  const bots = [], off = Math.floor(Math.random() * CARS.length);
   for (let i = 0; i < n; i++) {
-    const car = CARS[(i + Math.floor(Math.random() * CARS.length)) % 4]; // überwiegend GT3
-    const useAlt = Math.random() < 0.2;
-    const spec = useAlt ? CARS[4 + (i % 2)] : car;
+    const spec = CARS[(i + off) % CARS.length];
     let num; do { num = 2 + Math.floor(Math.random() * 98); } while (takenNumbers.has(num));
     takenNumbers.add(num);
     const color = Math.random() < 0.5 ? spec.defaultColor : PAINT_PRESETS[Math.floor(Math.random() * PAINT_PRESETS.length)];
@@ -421,8 +418,9 @@ function launchRace({ settings, entries, net = null, startAt = undefined }) {
   showLoading('Strecke wird aufgebaut …', true);
   audio.init(); audio.setMasterVolume(cfg.volume);
   // einen Frame warten, damit die Ladeanzeige sichtbar ist
-  requestAnimationFrame(() => setTimeout(() => {
+  requestAnimationFrame(() => setTimeout(async () => {
     try {
+      await Promise.all(entries.map(e => preloadCar(getCar(e.car).id, e.kind === 'local')));
       if (show.car) { show.turn.remove(show.car.root); show.car.dispose(); show.car = null; show.carKey = ''; }
       const track = getTrack(settings.track);
       const race = new Race({
@@ -642,7 +640,6 @@ function onNetStart(m) {
 }
 
 /* ================================================================ Start */
-await preloadBaked(['corsa']);
 go('menu', false);
 startShowroom();
 const joinParam = new URLSearchParams(location.search).get('join');

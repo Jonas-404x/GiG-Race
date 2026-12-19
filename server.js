@@ -30,6 +30,8 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.glb': 'model/gltf-binary',
   '.webmanifest': 'application/manifest+json'
 };
 
@@ -100,7 +102,8 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/' || urlPath === '') urlPath = '/index.html';
   const f = safeJoin(ROOT, urlPath);
   if (!f) { res.writeHead(403); res.end(); return; }
-  sendFile(req, res, f, false);
+  // Automodelle sind groß: einen Tag im Browser behalten
+  sendFile(req, res, f, urlPath.startsWith('/models/'));
 });
 
 /* ------------------------------------------------------------- Lobbys */
@@ -154,7 +157,7 @@ function cleanSettings(s, prev) {
 }
 
 function cleanCarChoice(c, prev) {
-  const o = Object.assign({ car: 'corsa', color: '#c8102e', accent: '#111111', number: 7 }, prev || {});
+  const o = Object.assign({ car: 'lp770', color: '#c8102e', accent: '#111111', number: 7 }, prev || {});
   if (!c || typeof c !== 'object') return o;
   if (typeof c.car === 'string') o.car = cleanStr(c.car, 24) || o.car;
   o.color = cleanColor(c.color, o.color);

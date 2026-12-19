@@ -14,7 +14,7 @@ const track = new Track(TRACKS.find(t => t.id === id));
 const DT = 1 / 240;
 const cars = [];
 for (let i = 0; i < NCARS; i++) {
-  const spec = process.env.CAR ? CARS.find(c => c.id === process.env.CAR) : CARS[i % 4];
+  const spec = process.env.CAR ? CARS.find(c => c.id === process.env.CAR) : CARS[i % CARS.length];
   const v = new Vehicle(spec);
   const g = track.gridSlot(i);
   v.reset(g.x, g.z, g.heading, track);

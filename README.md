@@ -1,7 +1,7 @@
 # GiG-Race
 
 GT-Rennspiel im Browser: Einzelspieler gegen KI, Splitscreen zu zweit und Online-Lobbys mit Einladungscode/-link.
-Alles prozedural (keine Asset-Downloads), Three.js für die Grafik, eigene Fahrphysik mit 240 Hz.
+Three.js für die Grafik, eigene Fahrphysik mit 240 Hz. Strecken und Motorsound entstehen im Code, die Autos sind fertige 3D-Modelle ([Quellen und Lizenzen](public/models/CREDITS.md)).
 
 ## Lokal starten
 
@@ -18,15 +18,15 @@ Der Server ist nur ein Datei- und WebSocket-Relay. Die Physik läuft in den Brow
 Er braucht praktisch keine CPU (ein 1-vCPU-VPS mit 512 MB RAM reicht für viele Lobbys).
 
 ```bash
-git clone <repo> /opt/gt3io   # oder Ordner hochkopieren
-cd /opt/gt3io
+git clone <repo> /opt/gig-race   # oder Ordner hochkopieren
+cd /opt/gig-race
 npm install --omit=dev
 PORT=8080 node server.js
 ```
 
 ### Dauerhaft mit systemd
 
-`/etc/systemd/system/gt3io.service`:
+`/etc/systemd/system/gig-race.service`:
 
 ```ini
 [Unit]
@@ -34,7 +34,7 @@ Description=GiG-Race
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/gt3io
+WorkingDirectory=/opt/gig-race
 ExecStart=/usr/bin/node server.js
 Environment=PORT=8080
 Restart=always
@@ -46,10 +46,10 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now gt3io
+sudo systemctl enable --now gig-race
 ```
 
-(Alternativ mit PM2: `pm2 start server.js --name gt3io && pm2 save`.)
+(Alternativ mit PM2: `pm2 start server.js --name gig-race && pm2 save`.)
 
 ### Reverse-Proxy mit HTTPS (nginx)
 
@@ -73,9 +73,10 @@ Danach `sudo certbot --nginx -d deine-domain.de` für das Zertifikat. Der Client
 
 Mit Caddy reicht `deine-domain.de { reverse_proxy 127.0.0.1:8080 }`.
 
-### Kostenlose Hoster
+### Render (kostenlos)
 
-Jeder Node-Hoster mit WebSocket-Unterstützung funktioniert, z. B. Render (Web Service, Start-Befehl `node server.js`) oder Fly.io.
+Auf [render.com](https://dashboard.render.com/blueprints) „New Blueprint Instance“ wählen und dieses Repository verbinden. `render.yaml` legt den Dienst `gig-race` an, erreichbar unter https://gig-race.onrender.com.
+Andere Node-Hoster mit WebSocket-Unterstützung funktionieren auch (Start-Befehl `node server.js`).
 Der Server liest den Port aus der Umgebungsvariable `PORT`.
 Bei Gratis-Tarifen, die nach Inaktivität schlafen, dauert der erste Aufruf ein paar Sekunden.
 
@@ -99,6 +100,12 @@ Wer den Link öffnet, tritt der Lobby direkt bei.
 
 Gamepads werden unterstützt (RT/LT, linker Stick). Im Splitscreen bekommt jeder Spieler ein eigenes Gamepad.
 
+## Neue Autos
+
+1. Modelle als GLB von Sketchfab in den Downloads-Ordner laden. Die Links stehen in `tools/cars.json`.
+2. `node tools/import-cars.mjs` ausführen (braucht Blender). Das Skript erkennt Räder, erzeugt drei Detailstufen, meldet das Auto im Spiel an und ergänzt die Namensnennung.
+3. Ein ganz neues Auto braucht vorher einen Eintrag in `tools/cars.json` und Fahrwerte in `public/js/cars/specs.js`.
+
 ## Projektaufbau
 
 ```
@@ -108,7 +115,9 @@ public/js/main.js         Menüs, Garage, Lobby, Rennstart
 public/js/game/           Rennablauf, KI, HUD, Eingabe
 public/js/physics/        Fahrzeugphysik und Kollisionen
 public/js/track/          Streckendaten, Geometrie, Ideallinie
-public/js/cars/           Fahrzeugdaten und prozedurale 3D-Modelle
+public/js/cars/           Fahrzeugdaten und Lader für die 3D-Modelle
+public/models/            Aufbereitete Automodelle
+tools/                    Aufbereitung neuer Modelle mit Blender
 public/js/audio/          Prozeduraler Motorsound
 public/js/net/            Netzwerk-Client und Interpolation
 tests/                    Physik- und Streckenprüfungen (node tests/…)

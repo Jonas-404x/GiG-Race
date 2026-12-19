@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { Vehicle } from '../physics/vehicle.js';
 import { collideCars, collideWalls } from '../physics/collisions.js';
 import { buildCarModel, setCarEnvMap } from '../cars/carModel.js';
-import { getCar } from '../cars/specs.js';
+import { getCar, CARS } from '../cars/specs.js';
 import { buildTrackScene } from '../track/trackMesh.js';
 import { BotDriver } from './ai.js';
 import { PlayerHud, SharedHud, fmtTime } from './hud.js';
@@ -80,7 +80,7 @@ export class Race {
   /* ---------------------------------------------------------------- Welt */
   buildWorld() {
     const r = this.renderer;
-    const profileCar = getCar('corsa');
+    const profileCar = CARS[0];
     this.world = buildTrackScene(this.track, { timeOfDay: this.settings.timeOfDay, gfx: this.gfx, profile: this.track.speedProfile(profileCar) });
     this.scene.add(this.world.group);
     this.scene.fog = this.world.fog;
@@ -114,7 +114,7 @@ export class Race {
     envScene.add(sky);
     this.envRT = pm.fromScene(envScene, 0, 1, 30000);
     // Nur der Lack spiegelt die Umgebung; die Strecke bekommt ihr Licht von Sonne/Himmel-Licht
-    const envK = { day: 0.45, evening: 0.6, night: 0.9 }[this.settings.timeOfDay] ?? 0.45;
+    const envK = { day: 0.16, evening: 0.3, night: 0.8 }[this.settings.timeOfDay] ?? 0.16;
     setCarEnvMap(this.envRT.texture, envK); // HDR-Himmel ist viel heller als das Showroom-Licht
     pm.dispose();
     this.world.setStartLights(0);
@@ -128,9 +128,8 @@ export class Race {
     entries.forEach((e, gridIdx) => {
       const spec = getCar(e.car);
       const g = this.gfx;
-      // Innenraum nur bei eigenen Autos oder ab hoher Detailstufe (spart Zeichenaufrufe bei vielen Gegnern)
       const model = buildCarModel(spec, { color: e.color, accent: e.accent, number: e.number },
-        { detail: g.carDetail, interior: g.interior && (e.kind === 'local' || g.carDetail >= 2), simple: g.simpleMaterials });
+        { detail: g.carDetail, own: e.kind === 'local', simple: g.simpleMaterials });
       model.root.traverse(o => { if (o.isMesh && o.castShadow) o.castShadow = g.shadows > 0; });
       model.setHeadlights(this.settings.timeOfDay !== 'day');
       this.scene.add(model.root);
@@ -751,7 +750,7 @@ export class Race {
   buildRacingLine() {
     const tr = this.track, N = tr.n, line = tr.line, P = tr.p;
     if (!line) return;
-    const prof = tr.speedProfile(getCar('corsa'));
+    const prof = tr.speedProfile(CARS[0]);
     const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 3), idx = [];
     const w = 0.55;
     for (let i = 0; i < N; i++) {
@@ -808,6 +807,7 @@ export class Race {
     const mode = c.camMode;
     const up = _v3.set(0, 1, 0).applyQuaternion(b.quat);
     const fovAdd = this.prefs.view.fov || 0;
+    if (c.model.setCockpit) c.model.setCockpit(mode === 4);
     if (mode !== 4 && cam.near !== 0.1) { cam.near = 0.1; cam.updateProjectionMatrix(); }
     if (mode <= 1) {
       // Verfolgerkamera: weich nachgeführt, leicht seitlich ausweichend bei Drift

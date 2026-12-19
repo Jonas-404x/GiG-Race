@@ -60,7 +60,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: cfg.gfx.antialias,
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const post = new Post(renderer);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 /** Fotostudio zum Spiegeln: dunkler Raum mit großen Lichtflächen, so zeichnen sich die Linien des Autos ab */
 function studio() {
@@ -446,7 +446,7 @@ function launchRace({ settings, entries, net = null, startAt = undefined }) {
   // einen Frame warten, damit die Ladeanzeige sichtbar ist
   requestAnimationFrame(() => setTimeout(async () => {
     try {
-      await Promise.all(entries.map(e => preloadCar(getCar(e.car).id, e.kind === 'local')));
+      await Promise.all(entries.map(e => preloadCar(getCar(e.car).id, e.kind === 'local' && !cfg.gfx.simpleMaterials)));
       if (show.car) { show.turn.remove(show.car.root); show.car.dispose(); show.car = null; show.carKey = ''; }
       const track = getTrack(settings.track);
       const race = new Race({ post,

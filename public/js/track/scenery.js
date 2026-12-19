@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { planScenery } from './sceneryPlan.js';
+import { buildRidge } from './ridge.js';
 import { signMaterial } from './textures.js';
 
 // Alle Baukörper teilen ein Material; räumliche Blöcke bleiben einzeln ausblendbar.
@@ -12,7 +13,7 @@ export function buildScenery(track, group, gfx, terrainH, night) {
   const matrix = new THREE.Matrix4(), quaternion = new THREE.Quaternion(), axis = new THREE.Vector3(0, 1, 0);
   const position = new THREE.Vector3(), scale = new THREE.Vector3(), tint = new THREE.Color();
   const theme = track.def.theme, prototypes = new Map();
-  const block = o => o.kind === 'mountain' ? 'horizon' : Math.floor(o.x / 1200) + ':' + Math.floor(o.z / 1200);
+  const block = o => Math.floor(o.x / 1200) + ':' + Math.floor(o.z / 1200);
   const queue = (geo, mat, o) => {
     const key = block(o) + ':' + mat.id;
     if (!buckets.has(key)) buckets.set(key, { mat, geos: [] });
@@ -70,19 +71,18 @@ export function buildScenery(track, group, gfx, terrainH, night) {
     } else if (kind === 'vine') {
       piece(new THREE.BoxGeometry(0.16, 1.8, 0.16), 0x877051, 0, 0.9, 0);
       const g = new THREE.IcosahedronGeometry(1, 0); g.scale(2.8, 0.7, 0.9); piece(g, 0x50672e, 0, 1.5, 0);
-    } else if (kind === 'mountain') {
-      const g = new THREE.IcosahedronGeometry(1, 1); g.scale(250, (theme === 'forest' ? 350 : 180) * (1 + variant * 0.2), 230);
-      piece(g, [0x627d82, 0x80969e, 0xa2b4be][variant], 0, -30, 0);
     } else {
       const g = new THREE.IcosahedronGeometry(1, 1); g.scale(6, 4, 5); piece(g, 0x777e78, 0, 1, 0);
     }
     const merged = mergeGeometries(pieces); pieces.forEach(g => g.dispose()); prototypes.set(key, merged); return merged;
   };
+  group.add(buildRidge(track, theme, night));
   for (const o of plan) {
+    if (o.kind === 'mountain') continue;   // Plan hält nur den Platz frei, gezeichnet wird die Bergkette
     o.y = terrainH(o.x, o.z).y;
     if (o.kind === 'garage' || o.kind === 'stand') o.heading += o.side * Math.PI / 2;
-    if (o.kind === 'tree' || o.kind === 'vine' || o.kind === 'mountain' || o.kind === 'rock') {
-      const variant = o.kind === 'mountain' ? o.layer : Math.floor(o.variant * 3);
+    if (o.kind === 'tree' || o.kind === 'vine' || o.kind === 'rock') {
+      const variant = Math.floor(o.variant * 3);
       const key = block(o) + o.kind + variant;
       if (!instances.has(key)) instances.set(key, { geo: prototype(o.kind, variant), items: [] });
       instances.get(key).items.push(o); continue;

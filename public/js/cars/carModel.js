@@ -144,9 +144,11 @@ const _q = new THREE.Quaternion();
  */
 export function buildCarModel(spec, livery = {}, opts = {}) {
   const p = spec.phys, info = infos.get(spec.id);
-  const near = ready.get(spec.id + '|') && opts.own !== false ? ready.get(spec.id + '|') : ready.get(spec.id + '|low') || ready.get(spec.id + '|');
+  // Extrem-Leistung: eigenes Auto in der leichten, Gegner nur in der fernen Fassung
+  const light = opts.simple && ready.get(spec.id + (opts.own === false ? '|far' : '|low'));
+  const near = light || (ready.get(spec.id + '|') && opts.own !== false ? ready.get(spec.id + '|') : ready.get(spec.id + '|low') || ready.get(spec.id + '|'));
   if (!near || !info) throw new Error('Automodell nicht geladen: ' + spec.id);
-  const far = opts.own === false ? ready.get(spec.id + '|far') : null;
+  const far = opts.own === false && !light ? ready.get(spec.id + '|far') : null;
 
   const root = new THREE.Group();
   root.name = 'car-' + spec.id;

@@ -230,12 +230,12 @@ export function buildTrackScene(track, opts = {}) {
   group.add(sky);
 
   const hemi = new THREE.HemisphereLight(
-    tod === 'night' ? 0x34405a : 0xcfe3ff,
-    tod === 'night' ? 0x181c22 : 0x8a8c78,
-    tod === 'night' ? 1.4 : tod === 'evening' ? 2.0 : 2.6);
+    tod === 'night' ? 0x8fa3cc : 0xcfe3ff,
+    tod === 'night' ? 0x4c5260 : 0x8a8c78,
+    tod === 'night' ? 2.2 : tod === 'evening' ? 2.7 : 2.6);
   group.add(hemi);
-  const sun = new THREE.DirectionalLight(tod === 'evening' ? 0xffb070 : tod === 'night' ? 0x8899cc : 0xfff4e0,
-    tod === 'night' ? 0.8 : tod === 'evening' ? 3.2 : 4.2);
+  const sun = new THREE.DirectionalLight(tod === 'evening' ? 0xffb070 : tod === 'night' ? 0xe6edff : 0xfff4e0,
+    tod === 'night' ? 2.6 /* Flutlicht */ : tod === 'evening' ? 3.2 : 4.2);
   const lightDir = tod === 'night' ? new THREE.Vector3(0.3, 0.8, 0.4).normalize() : sunDir.clone();
   if (lightDir.y < 0.15) { lightDir.y = 0.15; lightDir.normalize(); }
   sun.castShadow = quality > 0;
@@ -581,7 +581,7 @@ export function buildTrackScene(track, opts = {}) {
     group, sun, fog, sky,
     background: fogColor,
     isNight: tod === 'night',
-    exposure: tod === 'night' ? 0.85 : tod === 'evening' ? 0.75 : 0.62,
+    exposure: tod === 'night' ? 0.95 : tod === 'evening' ? 0.75 : 0.62,
     /** Schatten-Kamera folgt dem Fokuspunkt */
     update(focus) {
       if (waves) waves.offset.x = (performance.now() * 0.000002) % 1;

@@ -58,7 +58,15 @@ export function signMaterial(night) {
     });
   });
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
-  return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: night ? 0.8 : 0.08, roughness: 0.65, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: night ? 0.8 : 0.08, roughness: 0.65, side: THREE.DoubleSide });
+  // Rückseite: Schrift innerhalb ihres Feldes umdrehen, damit sie von beiden Seiten lesbar ist
+  mat.onBeforeCompile = (sh) => {
+    const flip = 'vec2 signUv = vMapUv; if ( ! gl_FrontFacing ) signUv.x = floor( vMapUv.x * 2. ) * .5 + .5 - fract( vMapUv.x * 2. ) * .5;\n';
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <map_fragment>', flip + THREE.ShaderChunk.map_fragment.replaceAll('vMapUv', 'signUv'))
+      .replace('#include <emissivemap_fragment>', THREE.ShaderChunk.emissivemap_fragment.replaceAll('vEmissiveMapUv', 'signUv'));
+  };
+  return mat;
 }
 
 export function waveNormal() {

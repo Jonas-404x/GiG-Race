@@ -4,6 +4,7 @@
  * Windschatten, KI, Kameras, Splitscreen, Sound und Online-Synchronisation.
  */
 import * as THREE from 'three';
+import { RenderPose, pauseScale, normalBraking } from './presentation.js';
 import { Vehicle } from '../physics/vehicle.js';
 import { collideCars, collideWalls } from '../physics/collisions.js';
 import { Post } from '../post.js';
@@ -71,7 +72,7 @@ export class Race {
     this.buildViews();
     if (this.online) this.bindNet();
 
-    audio.setMix({ engine: this.prefs.sound.engine, effects: this.prefs.sound.effects, ui: this.prefs.sound.ui });
+    audio.setMix({ gears: this.prefs.sound.gears ?? .8, engine: this.prefs.sound.engine, effects: this.prefs.sound.effects, ui: this.prefs.sound.ui });
 
     // Startzeit
     const now = this.clock();
@@ -163,7 +164,7 @@ export class Race {
         v.reset(g.x, g.z, g.heading, tr);
         v.wearRate = wear;
         v.gear = 0; // Neutral bis zum Start
-        car.vehicle = v; car.body = v;
+        car.vehicle = v; car.body = v; car.renderPose = new RenderPose(v);
         if (e.kind === 'bot') {
           v.assists = { abs: 2, tc: 2, esc: 1 };
           car.bot = new BotDriver(car, tr, Math.min(1, level + (Math.random() - 0.5) * 0.08));
@@ -277,13 +278,9 @@ export class Race {
     if (this.online) this.update(dt);
     else {
       // weich abbremsen bzw. anlaufen statt hartem Schnitt
-      const target = this.paused ? 0 : 1;
-      this.timeScale += (target - this.timeScale) * Math.min(1, dt * (this.paused ? 4 : 6));
-      if (Math.abs(target - this.timeScale) < 0.01) this.timeScale = target;
+      this.timeScale = pauseScale(this.timeScale, this.paused, dt);
       const sdt = dt * this.timeScale;
       if (sdt > 0) { this.simNow += sdt * 1000; this.update(sdt); }
-      if (audio.ctx && this.paused && this.timeScale === 0 && !this.audioHeld) { audio.suspend(); this.audioHeld = true; }
-      for (const c of this.cars) if (c.sound && c.sound.setPlaybackScale) c.sound.setPlaybackScale(this.timeScale);
     }
     this.render(dt);
     endInputFrame();
@@ -379,6 +376,7 @@ export class Race {
         const v = c.vehicle;
         v.pitLimiter = this.track.inPitLimitZone(v.trackS, v.trackD);
         if (c.service > 0) { v.input.throttle = 0; v.input.brake = 0; v.input.handbrake = 1; }   // Dauerbremse würde den Rückwärtsgang einlegen
+        c.renderPose.capture(v);
         v.step(PHYS_DT, this.track);
       }
       // Kollisionen (jeden zweiten Schritt reicht für Stabilität und spart Zeit)
@@ -522,6 +520,8 @@ export class Race {
       const st = {
         rpm: v.rpm, idleRpm: v.spec.phys.engine.idle, maxRpm: v.spec.phys.engine.limiter, throttle: v.effThrottle,
         load: v.effThrottle * (1 - v.clutchSlip * 0.3), speed: v.speed, slip, surface: v.wheels[2].surface,
+        gear: v.gear, wheelOmega: (v.wheels[2].omega + v.wheels[3].omega) / 2, gearRatio: v.gearRatio(),
+        inside: c.camMode === 4, local: c.kind === 'local',
         impact: v.impact, scrape: v.scrape, limiter: v.limiterTimer > 0, shift: c._lastGear !== v.gear
       };
       c.sound.update(st, dt);
@@ -614,6 +614,7 @@ export class Race {
     }
     v.hint.seg = -1;
     v.reset(p.x, p.z, p.heading, tr);
+    c.renderPose.capture(v);
     v.tireWear = Math.min(1, v.tireWear);
     if (c.bot) { c.bot.offTrackT = 0; c.bot.stuckT = 0; c.bot.reverseT = 0; }
     c.prevS = v.trackS = tr.wrapS(s);
@@ -626,7 +627,11 @@ export class Race {
     // Modelle synchronisieren
     for (const c of this.cars) {
       if (c.gone) continue;
-      if (c.vehicle) { c.model.syncFromVehicle(c.vehicle); if (dt > 0) this.tireFx.track(c); }
+      if (c.vehicle) {
+        c.renderBody = c.renderPose.sample(c.vehicle, this.acc / PHYS_DT);
+        c.model.syncFromVehicle(c.renderBody);
+        if (dt > 0 && (this.online || this.timeScale > 0)) this.tireFx.track(c);
+      }
       else if (c.remote.hasData) c.model.syncSimple(c.remote.pos, c.remote.quat, c.remote.steer, c.remote.wheelAngle, c.remote.braking);
     }
     // Sound anderer Autos: Lautstärke nach Entfernung zur ersten Kamera
@@ -652,7 +657,7 @@ export class Race {
     const order = this.order();
     const rt = this.raceTime();
     for (const view of this.views) {
-      this.updateCamera(view, dt);
+      this.updateCamera(view, this.online ? dt : dt * this.timeScale);
       const c = view.car;
       if (c.hud && c.vehicle) {
         const v = c.vehicle;
@@ -705,7 +710,21 @@ export class Race {
       scene: this.scene, camera: view.cam, rect: view.rect,
       before: () => {
         this.world.update(view.car.body.pos);
-        if (this.lineMesh) { const u = this.lineMesh.material.uniforms; u.carS.value = view.car.trackS || 0; u.carV.value = Math.max(0, view.car.speed || 0); }
+        if (this.lineMesh) {
+          const c = view.car, u = this.lineMesh.material.uniforms;
+          u.carS.value = c.trackS || 0; u.carV.value = Math.max(0, c.speed || 0);
+          const wear = c.vehicle?.tireWear || 0, speed = u.carV.value, p = c.spec.phys;
+          u.normalBrake.value = normalBraking(c.spec, speed, wear);
+          u.accel.value = Math.max(0, Math.min(5, p.peakPower * .85 / (p.mass * Math.max(10, speed)) - .5 * 1.225 * p.aero.cdA * speed * speed / p.mass));
+          const key = c.spec.id + ':' + Math.round(wear * 20);
+          if (this.lineSpec !== key) {
+            const prof = this.track.displaySpeedProfile(c.spec, wear), attr = this.lineMesh.geometry.attributes.info;
+            for (let i = 0; i <= this.track.n; i++) {
+              attr.array[i * 6 + 1] = attr.array[i * 6 + 4] = prof[i % this.track.n];
+            }
+            attr.needsUpdate = true; this.lineSpec = key;
+          }
+        }
       }
     })), W, H, { on: !!this.gfx.post, samples: this.gfx.antialias ? 4 : 0, bloom: this.world.isNight ? 1.4 : 0 /* Taghimmel ist so hell, dass sein Schein alles zudecken würde */ });
     this.tireFx.drawn();
@@ -742,7 +761,7 @@ export class Race {
       }
     }
     if (path.startsWith('sound.') || path === 'volume') {
-      audio.setMix({ engine: cfg.sound.engine, effects: cfg.sound.effects, ui: cfg.sound.ui });
+      audio.setMix({ gears: cfg.sound.gears ?? .8, engine: cfg.sound.engine, effects: cfg.sound.effects, ui: cfg.sound.ui });
       audio.setMasterVolume(cfg.volume);
     }
     this.applyHudPrefs();
@@ -756,7 +775,7 @@ export class Race {
     const tr = this.track, N = tr.n, line = tr.line, P = tr.p;
     if (!line) return;
     const me = this.opts.entries.find(e => e.kind === 'local');
-    const prof = tr.speedProfile(me ? getCar(me.car) : CARS[0]), ds = tr.length / N;
+    const prof = tr.displaySpeedProfile(me ? getCar(me.car) : CARS[0]), ds = tr.length / N;
     const M = N + 1;                                   // letzte Reihe = erste, damit der Streckenmeter nicht zurückspringt
     const pos = new Float32Array(M * 6), info = new Float32Array(M * 6), idx = [];
     const w = 0.42;
@@ -773,17 +792,19 @@ export class Race {
     geo.setAttribute('info', new THREE.BufferAttribute(info, 3));
     geo.setIndex(idx);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { brakeOnly: { value: 0 }, carS: { value: 0 }, carV: { value: 0 }, len: { value: tr.length } },
+      uniforms: { normalBrake: { value: 9 }, accel: { value: 1.5 }, brakeOnly: { value: 0 }, carS: { value: 0 }, carV: { value: 0 }, len: { value: tr.length } },
       vertexShader: 'attribute vec3 info; varying vec3 vI; void main(){ vI = info; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform float brakeOnly, carS, carV, len; varying vec3 vI;
+      fragmentShader: `uniform float brakeOnly, carS, carV, len, normalBrake, accel; varying vec3 vI;
         void main(){
           float ahead = mod(vI.x - carS, len);
           float show = smoothstep(2., 9., ahead) * (1. - smoothstep(150., 230., ahead));
           if (show < .01) discard;
-          float r = carV / max(vI.y, 1.);
+          float distance = max(4., ahead - carV * .15);
+          float need = max(0., (carV * carV - vI.y * vI.y) / (2. * distance));
+          float full = (carV * carV + 2. * accel * ahead - vI.y * vI.y) / (2. * distance);
           vec3 go = vec3(.03, .75, .16), lift = vec3(1., .55, .02), stop = vec3(1., .03, .02);
-          vec3 c = mix(mix(go, lift, smoothstep(.93, .99, r)), stop, smoothstep(1.02, 1.08, r));
-          if (brakeOnly > .5) show *= smoothstep(.93, .97, r);
+          vec3 c = mix(mix(go, lift, smoothstep(0., 2., full)), stop, smoothstep(.7, 1., need / normalBrake));
+          if (brakeOnly > .5) show *= smoothstep(.3, 2., need);
           float arrow = fract((vI.x + abs(vI.z) * .9) / 3.);          // Pfeilspitzen in Fahrtrichtung, stehen fest auf der Straße
           float soft = fwidth(vI.x) / 3.;
           float a = mix(smoothstep(.0, .06, arrow) * (1. - smoothstep(.5, .56, arrow)), .5, clamp(soft * 3., 0., 1.));
@@ -815,7 +836,7 @@ export class Race {
   }
 
   updateCamera(view, dt) {
-    const c = view.car, b = c.body, cam = view.cam;
+    const c = view.car, b = c.renderBody || c.body, cam = view.cam;
     const fwd = _v1.set(0, 0, 1).applyQuaternion(b.quat);
     const flatF = _v2.set(fwd.x, 0, fwd.z);
     if (flatF.lengthSq() < 1e-4) flatF.set(0, 0, 1);
@@ -823,6 +844,8 @@ export class Race {
     const speed = Math.abs(c.speed || 0);
     const look = c.input && c.input.look;
     const mode = c.camMode;
+    const switched = view.lastLook !== !!look || view.lastMode !== mode;
+    view.lastLook = !!look; view.lastMode = mode;
     const up = _v3.set(0, 1, 0).applyQuaternion(b.quat);
     const fovAdd = this.prefs.view.fov || 0;
     if (c.model.setCockpit) c.model.setCockpit(mode === 4);
@@ -837,8 +860,8 @@ export class Race {
       const pull = lg ? Math.max(-0.8, Math.min(0.8, lg.z)) * 0.35 : 0;
       const targetOff = _v3.copy(dir).multiplyScalar(-(dist + speed * 0.012 + pull));
       targetOff.y = height;
-      if (!view.init) { view.pos.copy(targetOff); view.init = true; }
-      const a = Math.min(1, dt * (look ? 30 : 7));
+      if (!view.init || switched || look) { view.pos.copy(targetOff); view.init = true; }
+      const a = 1 - Math.exp(-dt * 7);
       view.pos.lerp(targetOff, a);
       // Länge des Versatzes konstant halten (lerp zwischen Richtungen verkürzt sonst)
       const flat = Math.hypot(view.pos.x, view.pos.z);
@@ -852,12 +875,12 @@ export class Race {
       cam.up.set(0, 1, 0);
       cam.lookAt(view.look);
       const fov = 58 + fovAdd + Math.min(16, speed * 0.16);
-      if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
+      if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
     } else if (mode === 4 && c.model && c.model.eye) {
       // Cockpit: Augenpunkt des Fahrers, Kopf leicht gegen Stöße stabilisiert
       cam.position.copy(c.model.eye).applyQuaternion(b.quat).add(b.pos);
       const lookDir = look ? fwd.clone().negate() : fwd;
-      view.headUp = (view.headUp || new THREE.Vector3(0, 1, 0)).lerp(up, Math.min(1, dt * 6));
+      view.headUp = (view.headUp || new THREE.Vector3(0, 1, 0)).lerp(up, switched || look ? 1 : 1 - Math.exp(-dt * 6));
       cam.up.copy(view.headUp).normalize();
       cam.lookAt(cam.position.clone().addScaledVector(lookDir, 20).addScaledVector(up, -1.4));
       if (cam.near !== 0.03) { cam.near = 0.03; cam.updateProjectionMatrix(); }
@@ -876,7 +899,8 @@ export class Race {
     if (c.vehicle && this.prefs.view.shake) {
       const surf = c.vehicle.wheels[0].surface;
       const shake = (surf === 1 ? 0.012 : surf >= 2 && surf !== 4 ? 0.02 : 0) * Math.min(1, speed / 20);
-      if (shake) cam.position.add(_v3.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0).applyQuaternion(cam.quaternion));
+      const t = this.clock() / 1000;
+      if (shake) cam.position.add(_v3.set(Math.sin(t * 71) * shake * .5, Math.sin(t * 89) * shake * .5, 0).applyQuaternion(cam.quaternion));
     }
   }
 
@@ -903,10 +927,11 @@ export class Race {
     setTimeout(() => { if (!this.disposed && this.opts.onEnd) this.opts.onEnd(results, this); }, serverResults ? 200 : 1500);
   }
 
-  setPaused(p) { this.paused = p; if (!p && audio.ctx) { audio.resume(); this.audioHeld = false; } }
+  setPaused(p) { this.paused = p; audio.setPaused(p); }
 
   dispose() {
     this.disposed = true;
+    audio.setPaused(false);
     document.body.classList.remove('in-race');
     window.removeEventListener('resize', this._onResize);
     for (const u of this.unsub) u();

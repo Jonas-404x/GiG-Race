@@ -3,9 +3,15 @@ import { randomSeed } from './sceneryPlan.js';
 
 export function addSurfaceDetails(track, ribbon, addStatic, profile) {
   const p = track.p, rh = track.roadHalf, random = randomSeed(9031);
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.9, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.9, transparent: true, opacity: 0.48, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const patches = new THREE.MeshStandardMaterial({ color: 0x2e3033, roughness: 0.8, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  // Zwei Arbeitsbahnen des Asphaltfertigers, mit Unterbrechungen an Reparaturen.
+  for (const side of [-1, 1]) addStatic(rubber, ribbon(track, {
+    dA: i => side * rh * 0.48 + Math.sin(i * 0.023) * 0.045,
+    dB: i => side * rh * 0.48 + Math.sin(i * 0.023) * 0.045 + 0.028,
+    heightFn: () => 0.012, include: i => Math.floor(p[i].s / 74) % 7 !== 0
+  }));
   for (let i = 0; i < track.n - 8; i += 29) {
     const d = (random() - 0.5) * rh, length = 2 + Math.floor(random() * 5), width = 0.5 + random() * 1.4;
     if (random() > 0.5) addStatic(patches, ribbon(track, { from: i, to: i + length, closed: false,

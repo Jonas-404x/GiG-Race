@@ -9,6 +9,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='6' fill='%23ff6a1a'/%3E%3Cpath d='M14 40l10-16h26l-4 6H28l-2 4h16l-4 6z' fill='white'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/css/ui.css">
   <link rel="stylesheet" href="/css/account.css">
+  <link rel="stylesheet" href="/css/extras.css">
   <script type="importmap">
     { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
   </script>
@@ -27,8 +28,15 @@
       <button type="button" class="menu-main" data-go="single"><b>Rennen fahren</b><span>Gegen KI</span></button>
       <button type="button" data-go="split"><b>Splitscreen</b><span>2 Fahrer, 1 PC</span></button>
       <button type="button" data-go="online"><b>Online</b><span>Lobby mit Code</span></button>
-      <button type="button" data-go="garage"><b>Garage</b><span>Autos und Designs</span></button>
+      <button type="button" data-go="garage"><b>Auto und Design</b><span>Garage</span></button>
       <button type="button" data-go="settings"><b>Einstellungen</b><span id="menu-gfx"></span></button>
+      <div class="more">
+        <div class="sites">
+          <a href="https://gig-drift.onrender.com" target="_blank" rel="noopener"><span><b>GiG-Drift</b><small>Freies Driften</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 17 7M9.500 7H17v7.500"/></svg></a>
+          <a href="https://gig-games.onrender.com" target="_blank" rel="noopener"><span><b>GiG Games</b><small>Partyspiele</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 17 7M9.500 7H17v7.500"/></svg></a>
+        </div>
+        <aside id="nivo" aria-label="Werbung"></aside>
+      </div>
     </nav>
     <div class="deck" id="menu-deck"></div>
   </section>
@@ -169,5 +177,6 @@
 
   <div id="toast" role="status"></div>
   <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/js/ui/nivo.js"></script>
 </body>
 </html>

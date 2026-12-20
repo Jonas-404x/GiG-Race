@@ -38,7 +38,20 @@ export function buildScenery(track, group, gfx, terrainH, night) {
       case 'bridgeSupport': box(o, 0.8, 9, 0.8, 0, 4.5, 0, 0x303940); break;
       case 'marshal':
         box(o, 4, 2.8, 4, 0, 1.4, 0, 0xe0d4b8); box(o, 4.3, 0.25, 4.3, 0, 3.2, 0, 0xe6a13d);
-        box(o, 3.8, 1, 0.15, 0, 2.2, 2.05, 0x304c58); break;
+        box(o, 3.8, 1, 0.15, 0, 2.2, 2.05, 0x304c58);
+        box(o, 0.06, 3, 0.06, -1.6, 3.3, 1.5, 0x7d898a);
+        box(o, 0.8, 0.5, 0.03, -1.2, 4.4, 1.5, 0x41945b); break;
+      case 'access':
+        box(o, 3, 0.04, 16, 0, 0.025, 0, 0x706b5d); break;
+      case 'camera':
+        for (const x of [-1, 1]) for (const z of [-1, 1]) box(o, 0.13, 7, 0.13, x, 3.5, z, 0x626e70);
+        box(o, 2.7, 0.2, 2.7, 0, 7, 0, 0x515b5c);
+        for (const z of [-1.25, 1.25]) box(o, 2.7, 0.08, 0.08, 0, 8, z, 0x87908d);
+        box(o, 0.12, 1.1, 0.12, 0, 7.6, 0, 0x32383a);
+        box(o, 0.45, 0.45, 0.9, 0, 8.3, 0, 0x242b2e); break;
+      case 'tyres':
+        for (const x of [-0.8, 0, 0.8]) for (let k = 0; k < 3; k++) part(o, new THREE.CylinderGeometry(0.39, 0.39, 0.29, 8), 0x242628, x, 0.17 + k * 0.3, 0);
+        for (const z of [-0.4, 0.4]) box(o, 2.5, 0.4, 0.035, 0, 0.55, z, o.variant < 0.5 ? 0x85867d : 0x843d36); break;
       case 'board':
         box(o, 0.1, 2, 0.1, 0, 1, 0, 0x7d898c); sign(o, 2 + (o.distance / 100 - 1), 1.6, 1.6, 0, 2.3, 0); break;
       case 'advert': sign(o, o.variant > 0.5 ? 0 : 1, 12, 2, 0, 2, 0); break;

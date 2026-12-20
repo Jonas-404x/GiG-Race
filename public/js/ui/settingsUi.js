@@ -30,7 +30,7 @@ function body(cfg, inRace) {
   const g = cfg.gfx, v = cfg.view, s = cfg.sound, a = cfg.assists;
   FMT['gfx.renderScale'] = pct; FMT['gfx.trees'] = pct; FMT['gfx.drawDist'] = (x) => `${x} m`; FMT['gfx.maxDpr'] = (x) => `${x}×`;
   FMT['view.fov'] = (x) => (x > 0 ? '+' : '') + x + '°'; FMT['view.hudScale'] = pct;
-  for (const k of ['engine', 'effects', 'ui', 'opponents']) FMT['sound.' + k] = pct;
+  for (const k of ['engine', 'effects', 'ui', 'opponents', 'gears']) FMT['sound.' + k] = pct;
   FMT.volume = pct;
   FMT['assists.steerAssist'] = (x) => x === 0 ? 'aus' : pct(x); FMT['assists.steerSens'] = pct; FMT['assists.steerSpeed'] = pct;
   FMT['assists.throttleRamp'] = pct; FMT['assists.padDeadzone'] = pct; FMT['assists.padCurve'] = (x) => x.toFixed(1);
@@ -75,6 +75,7 @@ function body(cfg, inRace) {
     <div class="group"><h3>Lautstärke</h3>
       ${row('Gesamt', slider('volume', cfg.volume, 0, 1, 0.01, pct))}
       ${row('Motoren', slider('sound.engine', s.engine, 0, 1.5, 0.05, pct))}
+      ${row('Getriebe', slider('sound.gears', s.gears ?? .8, 0, 1.5, 0.05, pct))}
       ${row('Gegner', slider('sound.opponents', s.opponents, 0, 1.5, 0.05, pct))}
       ${row('Reifen, Wind, Kerbs', slider('sound.effects', s.effects, 0, 1.5, 0.05, pct))}
       ${row('Menü und Ansagen', slider('sound.ui', s.ui, 0, 1.5, 0.05, pct))}</div>`;

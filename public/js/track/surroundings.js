@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { randomSeed } from './sceneryPlan.js';
+import { randomSeed, createClearance } from './sceneryPlan.js';
 import { canvasTexture } from './textures.js';
 
 /* ------------------------------------------------------------ Gelände lesen */
@@ -100,7 +100,30 @@ export function planSurroundings(track, place, gfx = {}) {
     const size = (small ? 4 + random() * 4 : k >= 2 ? 14 + random() * 9 : 10 + random() * 7) * (land === 1 && far > 200 ? 1.25 : 1);
     trees.push({ x, z, kind: k, size, wide: land === 1 && far > 120 ? 1.35 : 1, tone: random(), turn: random() * Math.PI });
   }
-  return { buildings, stands: made, trees };
+  const grass = [];
+  if (gfx.details !== false && amount > 0) {
+    const safe = createClearance(track), rnd = randomSeed(8163 + track.n), edge = [];
+    for (const t of trees) {
+      if (landAt(place, t.x, t.z) !== 1 || at(t.x, t.z) > 180) continue;
+      // Kleine, versetzte Gruppen verdichten nur den nahen Waldrand.
+      for (let k = 0; k < 2; k++) {
+        const x = t.x + (rnd() - 0.5) * 15, z = t.z + (rnd() - 0.5) * 15;
+        const size = k ? 2.5 + rnd() * 2.5 : 8 + rnd() * 6;
+        const wide = k ? 1.5 : 1.15, radius = size * wide * 0.5 + 0.4;
+        if (landAt(place, x, z) !== 1 || paddock(x, z, size) || !free(x, z) || !safe(x, z, radius)) continue;
+        edge.push({ x, z, kind: t.kind, size, wide, radius, tone: rnd(), turn: rnd() * Math.PI, undergrowth: !!k });
+      }
+    }
+    trees.push(...edge);
+    for (let j = 0; j < place.hh && grass.length < 900; j++) for (let i = 0; i < place.w && grass.length < 900; i++) {
+      const land = place.land[j * place.w + i], far = dist[j * place.w + i];
+      if ((land !== 0 && land !== 4 && land !== 7) || far < 8 || far > 65 || rnd() > 0.45 * amount) continue;
+      const x = place.x0 + (i + rnd()) * c, z = place.z0 + (j + rnd()) * c;
+      if (paddock(x, z, 2) || !free(x, z) || !safe(x, z, 1.5)) continue;
+      grass.push({ x, z, size: 0.35 + rnd() * 0.45, turn: rnd() * Math.PI, tone: rnd(), radius: 1.5 });
+    }
+  }
+  return { buildings, stands: made, trees, grass };
 }
 
 /* ------------------------------------------------------------ Bilder */
@@ -116,13 +139,39 @@ const crowd = () => canvasTexture(1024, 64, (g, w, h) => {
     if (rnd() < 0.45) { g.fillStyle = wear[(rnd() * wear.length) | 0]; g.fillRect(x - 6.5, 9 + rnd() * 3, 13, 5); }
   }
 });
-const facade = () => canvasTexture(256, 256, (g, w, h) => {
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
-  g.fillStyle = 'rgba(0,0,0,.05)'; for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 2);
-  for (const x of [44, 172]) for (const y of [70, 198]) {
-    g.fillStyle = '#8a8f93'; g.fillRect(x - 3, y - 43, 46, 70); g.fillStyle = '#39454f'; g.fillRect(x, y - 40, 40, 64);
-    g.fillStyle = 'rgba(190,215,235,.35)'; g.fillRect(x, y - 40, 40, 24); g.fillStyle = '#c8ccce'; g.fillRect(x + 18, y - 40, 3, 64);
+const facade = (kind = 0, simple = false) => canvasTexture(256, 256, (g, w, h) => {
+  if (simple) {
+    g.fillStyle = '#bcb8aa'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,.05)'; for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 2);
+    for (const x of [44, 172]) for (const y of [70, 198]) {
+      g.fillStyle = '#8a8f93'; g.fillRect(x - 3, y - 43, 46, 70); g.fillStyle = '#39454f'; g.fillRect(x, y - 40, 40, 64);
+      g.fillStyle = 'rgba(190,215,235,.35)'; g.fillRect(x, y - 40, 40, 24); g.fillStyle = '#c8ccce'; g.fillRect(x + 18, y - 40, 3, 64);
+    }
+    return;
   }
+  const rnd = randomSeed(87 + kind);
+  g.fillStyle = ['#bcb8aa', '#939c9e', '#a8adb0'][kind]; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 4) {
+    g.fillStyle = `rgba(40,38,30,${0.015 + rnd() * 0.04})`; g.fillRect(0, y, w, 2);
+  }
+  if (kind === 1) {
+    g.fillStyle = '#737d80'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 2, h);
+    g.fillStyle = '#4c585e'; g.fillRect(26, 142, 128, 114);
+    g.fillStyle = '#697479'; for (let y = 146; y < h; y += 12) g.fillRect(28, y, 124, 2);
+    g.fillStyle = '#34474f'; g.fillRect(14, 38, 228, 28);
+    g.fillStyle = '#a4adae'; for (let x = 16; x < w; x += 38) g.fillRect(x, 38, 3, 28);
+  } else {
+    const xs = kind === 2 ? [8, 70, 132, 194] : [32, 166];
+    for (const x of xs) for (const y of [30, 158]) {
+      const width = kind === 2 ? 52 : 42;
+      g.fillStyle = '#737a7b'; g.fillRect(x - 3, y - 3, width + 6, 74);
+      g.fillStyle = rnd() < 0.3 ? '#626b6b' : '#354851'; g.fillRect(x, y, width, 66);
+      g.fillStyle = 'rgba(163,187,198,.26)'; g.fillRect(x, y, width, 22 + rnd() * 24);
+      g.fillStyle = '#9b9f99'; g.fillRect(x + width / 2, y, 2, 66);
+      g.fillStyle = '#777c78'; g.fillRect(x - 4, y + 68, width + 8, 4);
+    }
+  }
+  g.fillStyle = 'rgba(38,35,29,.18)'; g.fillRect(0, 248, w, 8);
 });
 
 /* ------------------------------------------------------------ Zeichnen */
@@ -148,13 +197,34 @@ export function buildSurroundings(track, group, assets, gfx, terrainH, tod) {
     list.forEach((t, i) => {
       pos.set(t.x, terrainH(t.x, t.z).y - 0.2, t.z); scl.set(t.size * t.wide, t.size, t.size * t.wide);
       mesh.setMatrixAt(i, M.compose(pos, q.setFromAxisAngle(up, t.turn), scl));
-      mesh.setColorAt(i, tint.setHSL(0.17 + t.tone * 0.1, 0.22, 0.5 + t.tone * 0.2));
+      mesh.setColorAt(i, tint.setHSL(0.17 + t.tone * 0.1, t.undergrowth ? 0.3 : 0.22, t.undergrowth ? 0.37 + t.tone * 0.12 : 0.5 + t.tone * 0.2));
     });
     mesh.computeBoundingSphere(); mesh.castShadow = gfx.shadows > 0; mesh.name = 'wald'; group.add(mesh);
   }
+  if (plan.grass.length) {
+    const map = canvasTexture(128, 128, g => {
+      const rnd = randomSeed(391);
+      g.clearRect(0, 0, 128, 128);
+      for (let i = 0; i < 65; i++) {
+        const x = rnd() * 128;
+        g.strokeStyle = ['#788356', '#92915d', '#5b7046'][i % 3]; g.lineWidth = 1 + rnd() * 2;
+        g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + rnd() * 18 - 9, 70, x + rnd() * 30 - 15, 8 + rnd() * 74); g.stroke();
+      }
+    });
+    const planes = [0, Math.PI / 2].map(a => { const g = new THREE.PlaneGeometry(2.5, 1); g.translate(0, 0.5, 0); g.rotateY(a); return g; });
+    const geo = mergeGeometries(planes); planes.forEach(g => g.dispose());
+    const mat = new THREE.MeshLambertMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide });
+    const mesh = new THREE.InstancedMesh(geo, mat, plan.grass.length);
+    plan.grass.forEach((t, i) => {
+      pos.set(t.x, terrainH(t.x, t.z).y - 0.03, t.z); scl.set(1, t.size, 1);
+      mesh.setMatrixAt(i, M.compose(pos, q.setFromAxisAngle(up, t.turn), scl));
+      mesh.setColorAt(i, tint.setHSL(0.18, 0.18, 0.48 + t.tone * 0.12));
+    });
+    mesh.computeBoundingSphere(); mesh.name = 'hohes-gras'; group.add(mesh);
+  }
 
   /* Gebäude: Grundriss hochgezogen, kleine Häuser bekommen ein Satteldach */
-  const wall = { p: [], n: [], u: [], c: [] }, roof = { p: [], n: [], u: [], c: [] };
+  const walls = Array.from({ length: gfx.details ? 3 : 1 }, () => ({ p: [], n: [], u: [], c: [] })), roof = { p: [], n: [], u: [], c: [] };
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   const tri = (o, A, B, C, col, uvs) => {
     a.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]); b.set(C[0] - A[0], C[1] - A[1], C[2] - A[2]); a.cross(b).normalize();
@@ -167,6 +237,7 @@ export function buildSurroundings(track, group, assets, gfx, terrainH, tod) {
     let pts = h.pts; if (THREE.ShapeUtils.area(pts.map(p => ({ x: p[0], y: p[1] }))) > 0) pts = [...pts].reverse();
     const y0 = Math.min(...pts.map(p => terrainH(p[0], p[1]).y)) - 0.5, y1 = Math.max(...pts.map(p => terrainH(p[0], p[1]).y)) + h.h;
     const size = Math.abs(THREE.ShapeUtils.area(pts.map(p => ({ x: p[0], y: p[1] })))), big = size > 450, col = big ? hall[n % 3] : plaster[n % 5];
+    const kind = gfx.details ? (h.h > 11 ? 2 : big ? 1 : 0) : 0, wall = walls[kind];
     let u = 0;
     pts.forEach((p, i) => {
       const r = pts[(i + 1) % pts.length], l = Math.hypot(r[0] - p[0], r[1] - p[1]), v0 = 0, v1 = (y1 - y0) / 6.4, A = [p[0], y0, p[1]], B = [r[0], y0, r[1]], C = [r[0], y1, r[1]], D = [p[0], y1, p[1]];
@@ -174,7 +245,7 @@ export function buildSurroundings(track, group, assets, gfx, terrainH, tod) {
       tri(wall, A, C, B, col, [[ua, v0], [ub, v1], [ub, v0]]); tri(wall, A, D, C, col, [[ua, v0], [ua, v1], [ub, v1]]);
     });
     const tile = big ? [0.42, 0.44, 0.46] : n % 3 ? [0.46, 0.24, 0.17] : [0.27, 0.28, 0.3];
-    if (pts.length === 4 && !big) {
+    if (pts.length === 4 && !big && (!gfx.details || h.h <= 11)) {
       const l0 = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), l1 = Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]);
       const o = l0 > l1 ? pts : [pts[1], pts[2], pts[3], pts[0]], rise = Math.min(l0, l1) * 0.38;
       const e = (p, r) => [(p[0] + r[0]) / 2, y1 + rise, (p[1] + r[1]) / 2], P = o.map(p => [p[0], y1 - 0.15, p[1]]), g0 = e(o[0], o[3]), g1 = e(o[1], o[2]);
@@ -218,8 +289,8 @@ export function buildSurroundings(track, group, assets, gfx, terrainH, tod) {
     const m = new THREE.Mesh(g, mat); m.castShadow = cast && gfx.shadows > 0; m.receiveShadow = true; group.add(m);
   };
   const lit = (map, k) => night ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: k } : {};
-  const wallTex = facade(), crowdTex = crowd();
-  add(wall, new THREE.MeshStandardMaterial({ map: wallTex, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), true);
+  const crowdTex = crowd();
+  walls.forEach((wall, kind) => add(wall, new THREE.MeshStandardMaterial({ map: facade(kind, !gfx.details), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), true));
   add(roof, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), true);
   add(seats, new THREE.MeshStandardMaterial({ map: crowdTex, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, ...lit(crowdTex, 0.25) }), false);
   add(steel, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), true);

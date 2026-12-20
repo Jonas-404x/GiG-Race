@@ -64,8 +64,10 @@ export function planScenery(track, gfx = {}) {
       if (i % 240 === 0) {
         beside('marshal', p.s, 1, 4, 4);
         beside('advert', p.s + 25, -1, 3, 7);
+        beside('access', p.s + 16, 1, 7, 8.5);
       }
-      if (i % 700 === 350) beside('crane', p.s, 1, 8, 12);
+      if (i % 700 === 352) beside('camera', p.s, 1, 8, 4);
+      if (i % 80 === 0 && Math.abs(p.k) > 0.009) beside('tyres', p.s, p.k > 0 ? -1 : 1, 2, 2.6);
       if (Math.abs(p.k) > 0.014 && Math.abs(track.p[(i - 20 + track.n) % track.n].k) < 0.009) {
         for (const distance of [100, 200, 300]) beside('board', p.s - distance, p.k > 0 ? -1 : 1, 2, 1.2, { distance });
         i += 48;

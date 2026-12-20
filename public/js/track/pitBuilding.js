@@ -96,6 +96,14 @@ export function buildPit(track, group, assets, gfx, tod, addStatic, mats, ribbon
       }
       box(s, 3.2, 1.05, 0.8, -L / 4 - 0.9, 0.55, front + deep - 1, col); box(s, 2.2, 1.05, 0.8, L / 4 + 1, 0.55, front + deep - 1, 0x2a2e33);
       box(s, 1.5, 0.9, 0.12, -L / 4 - 0.9, 1.65, front + deep - 1, 0x0c0f12);                              // Werkbank, Bildschirm
+      // Reifenwagen bleibt vollständig hinter der Garagenfront.
+      box(s, 1.6, 0.13, 1.2, L / 4, 0.25, front + 2.5, 0x777e7b);
+      for (const u of [-0.65, 0.65]) for (const v of [-0.45, 0.45]) {
+        const wheel = new THREE.CylinderGeometry(0.13, 0.13, 0.1, 8); wheel.rotateZ(Math.PI / 2);
+        put(body, wheel, s, L / 4 + u, pit.laneOut + front + 2.5 + v, 0.15, 0x25282a);
+      }
+      box(s, 0.06, 1.1, 1.1, L / 4 + 0.74, 0.75, front + 2.5, 0x626c6e);
+      for (let k = 0; k < 3; k++) put(body, new THREE.CylinderGeometry(0.48, 0.48, 0.3, 10), s, L / 4 - 0.1, pit.laneOut + front + 2.5, 0.48 + k * 0.31, 0x202326);
       for (let k = 0; k < 3; k++) for (let q = 0; q < 4; q++) put(body, new THREE.CylinderGeometry(0.34, 0.34, 0.29, 12), s, L / 2 - 1.1, pit.laneOut + front + 1.4 + k * 0.8, 0.2 + q * 0.31, q % 2 ? 0x1b1c1e : 0x232427);
     }
     /* Glasetage, Balkon, Dach */

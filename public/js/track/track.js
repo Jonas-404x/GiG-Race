@@ -644,6 +644,40 @@ export class Track {
   /** Ideallinie, erst beim ersten Zugriff gerechnet (das Menü braucht nur den Verlauf) */
   get line() { return (this._line ??= this.buildRacingLine()); }
 
+  /** Kurvengrenze nur für die Anzeige, ohne KI-Reserven und Beschleunigungsprofil. */
+  displaySpeedProfile(spec, wear = 0) {
+    this.displayProfiles ??= new Map();
+    const key = spec.id + ':' + Math.round(wear * 20);
+    wear = Math.round(wear * 20) / 20;
+    if (this.displayProfiles.has(key)) return this.displayProfiles.get(key);
+    const p = spec.phys, tire = p.tire, out = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const k = this.line[i].k;
+      let lo = 0, hi = p.topSpeed;
+      for (let j = 0; j < 24; j++) {
+        const v = (lo + hi) / 2, aero = .5 * 1.225 * p.aero.clA * v * v;
+        const lateral = p.mass * v * v * k;
+        let capacity = Infinity;
+        for (const front of [true, false]) {
+          const share = front ? p.weightFront : 1 - p.weightFront;
+          const axle = p.mass * 9.81 * share + aero * (front ? p.aero.balance : 1 - p.aero.balance);
+          const transfer = lateral * share * p.cgHeight / (front ? p.trackF : p.trackR);
+          let axleCapacity = 0;
+          for (const side of [-1, 1]) {
+            const load = Math.max(0, Math.min(tire.maxLoad, axle / 2 + side * transfer));
+            const sensitivity = Math.max(.6, Math.min(1.15, 1 - tire.loadSens * (load / tire.refLoad - 1)));
+            axleCapacity += tire.mu * (1 - .14 * wear) * (front ? 1 : (p.rearGrip || 1)) * sensitivity * load;
+          }
+          capacity = Math.min(capacity, axleCapacity / share);
+        }
+        if (lateral <= capacity) lo = v; else hi = v;
+      }
+      out[i] = lo;
+    }
+    this.displayProfiles.set(key, out);
+    return out;
+  }
+
   /** Geschwindigkeitsprofil der Ideallinie für ein bestimmtes Fahrzeug (zwischengespeichert). */
   speedProfile(spec) {
     if (this.speedProfiles.has(spec.id)) return this.speedProfiles.get(spec.id);

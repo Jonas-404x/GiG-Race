@@ -70,7 +70,7 @@ export class AudioSystem {
   /** Lautstärke-Gruppen (aus den Einstellungen); gilt auch für bereits laufende Autos */
   setMix(m) {
     Object.assign(this.mix, m);
-    for (const cs of this.cars) if (cs.setMix) cs.setMix(this.mix.engine, this.mix.effects);
+    for (const cs of this.cars) if (cs.setMix) cs.setMix(this.mix.engine, this.mix.effects, this.mix.gears ?? .8);
   }
   get ctx() { return this._ctx; }
 
@@ -156,6 +156,15 @@ export class AudioSystem {
   suspend() { if (this._ctx) this._ctx.suspend(); }
   resume() { if (this._ctx) this._ctx.resume(); }
 
+  /** Kurze Blende ohne Drehzahländerung; schnelle Richtungswechsel bleiben stetig. */
+  setPaused(paused) {
+    if (!this.veil) return;
+    const t = this._ctx.currentTime, gain = this.veil.gain;
+    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(t);
+    else { gain.cancelScheduledValues(t); gain.setValueAtTime(gain.value, t); }
+    gain.linearRampToValueAtTime(paused ? 0 : 1, t + .08);
+  }
+
   createCarSound(spec, opts = {}) {
     if (!this._ctx) return null;
     // Race übergibt das originale sound-Objekt statt der Fahrzeug-ID.
@@ -226,7 +235,7 @@ export class CarSound {
       this.voice = new Voice(this.sys, this.spec, { volume: this.volume, pan: this.panValue, full: false });
     }
     if (this.voice.motor) this.sys.fullVoices++;
-    this.voice.setMix(this.mix.engine, this.mix.effects);
+    this.voice.setMix(this.mix.engine, this.mix.effects, this.mix.effects, this.mix.gears ?? .8);
     this.voice.update(this.state, .016);
   }
   retire() {
@@ -286,9 +295,10 @@ export class CarSound {
       this.sys.nextRank = now + .1; this.sys.rebalance();
     }
   }
-  setMix(engine, effects) {
+  setMix(engine, effects, gears = .8) {
     this.mix.engine = engine; this.mix.effects = effects;
-    this.voice?.setMix(engine, effects);
+    this.mix.gears = gears;
+    this.voice?.setMix(engine, effects, effects, gears);
   }
   setPan(p) { if (Number.isFinite(p)) { this.panValue = Math.max(-1, Math.min(1, p)); this.voice?.setPan(this.panValue); } }
   setPlaybackScale(scale) { if (Number.isFinite(scale)) this.scale = Math.max(.05, Math.min(2, scale)); }
@@ -387,6 +397,22 @@ class Voice {
   }
 
   common(sys, c, keep) {
+    // Zahneingriff: wenige feste Obertöne, oberhalb 5 kHz stark bedämpft.
+    this.gearBus = keep(c.createGain()); this.gearBus.gain.value = sys.mix.gears ?? .8;
+    this.gearBus.connect(this.out);
+    this.gearGain = keep(c.createGain()); this.gearGain.gain.value = 0;
+    this.gearFilter = keep(c.createBiquadFilter()); this.gearFilter.type = 'lowpass'; this.gearFilter.frequency.value = 4200; this.gearFilter.Q.value = .5;
+    const top = keep(c.createBiquadFilter()); top.type = 'lowpass'; top.frequency.value = 4800; top.Q.value = .5;
+    this.gearGain.connect(this.gearFilter).connect(top).connect(this.gearBus);
+    this.gearOsc = keep(c.createOscillator());
+    this.gearOsc.setPeriodicWave(c.createPeriodicWave(new Float32Array(5), new Float32Array([0, 1, .32, .14, .06])));
+    this.gearOsc.connect(this.gearGain); this.gearOsc.start();
+    this.gearMod = keep(c.createOscillator()); this.gearMod.frequency.value = 11;
+    const mod = keep(c.createGain()); mod.gain.value = 3;
+    this.gearMod.connect(mod).connect(this.gearOsc.detune); this.gearMod.start();
+    this.shiftOsc = keep(c.createOscillator()); this.shiftOsc.frequency.value = 175;
+    this.shiftGain = keep(c.createGain()); this.shiftGain.gain.value = 0;
+    this.shiftOsc.connect(this.shiftGain).connect(this.gearBus); this.shiftOsc.start();
     // ---- Rauschquellen
     const noiseSrc = (filterType, freq, q, bus = this.fxMix) => {
       const src = keep(c.createBufferSource()); src.buffer = sys.noise; src.loop = true;
@@ -458,7 +484,25 @@ class Voice {
     else this.driveSimple(st, dt, rpm, idle, maxRpm, thr, load, speed, slip, surface);
     this.rubber(st, dt, speed, slip, surface);
     this.around(st, speed, surface);
+    this.gearSound(st, load);
     this.prevThrottle = thr;
+  }
+
+  gearSound(st, load) {
+    const street = ['lp770', 'm3', 'r34'].includes(this.spec.id);
+    const level = st.local && st.gear ? (street ? .005 : .13) * (st.inside ? 1.65 : .7) : 0;
+    const omega = Math.abs(st.wheelOmega ?? 0), ratio = Math.abs(st.gearRatio ?? 0);
+    const teeth = 18 + Math.max(1, Math.abs(st.gear ?? 1)) * 3;
+    this.set(this.gearOsc.frequency, Math.max(20, omega / (2 * Math.PI) * ratio * teeth), .018);
+    this.set(this.gearGain.gain, level * Math.min(1, omega / 25) * (.28 + .72 * load), .02);
+    this.set(this.gearFilter.frequency, load > .1 ? 4200 : 2300, .04);
+    if (st.shift && level) {
+      const t = this.c.currentTime, g = this.shiftGain.gain;
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
+      else { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); }
+      g.linearRampToValueAtTime(level * .8, t + .004);
+      g.linearRampToValueAtTime(0, t + .045);
+    }
   }
 
   /** Motor aus dem Worklet */
@@ -591,7 +635,7 @@ class Voice {
   }
 
   setVolume(v) { this.set(this.out.gain, Math.max(0, v), 0.05); }
-  setMix(engine, effects, tyres = effects) { this.set(this.tyMix.gain, Math.max(0, tyres), 0.05); this.set(this.engMix.gain, Math.max(0, engine), 0.05); this.set(this.fxMix.gain, Math.max(0, effects), 0.05); }
+  setMix(engine, effects, tyres = effects, gears = .8) { this.set(this.gearBus.gain, Math.max(0, gears), .05); this.set(this.tyMix.gain, Math.max(0, tyres), 0.05); this.set(this.engMix.gain, Math.max(0, engine), 0.05); this.set(this.fxMix.gain, Math.max(0, effects), 0.05); }
   setPan(p) { this.set(this.pan.pan, Math.max(-1, Math.min(1, p)), 0.05); }
 
   track(source, ...nodes) {

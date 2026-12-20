@@ -82,6 +82,53 @@ export function cleanLivery(input) {
   return out;
 }
 
+/* Gesamtpakete verwenden ausschließlich vorhandene Muster und Marken. */
+export const LIVERY_PACKS = [
+  ['sprint', 'Sprint', 'wedges', '#20242a', 27, 'draxent', 'trevaxo'],
+  ['classic', 'Klassik', 'center', '#192c54', 7, 'vantory', 'zelora'],
+  ['endurance', 'Langstrecke', 'offset', '#f4f3ec', 21, 'trevaxo', 'torqevo'],
+  ['coast', 'Küste', 'shards', '#f4f3ec', 44, 'orqua', 'nexuli'],
+  ['heritage', 'Tradition', 'retro', '#20242a', 73, 'zyntra', 'velqor'],
+  ['night', 'Nacht', 'edges', '#18222d', 12, 'elqet', 'kelvor'],
+  ['works', 'Werksteam', 'blocks', '#f4f3ec', 61, 'quorvel', 'bravory'],
+  ['forest', 'Wald', 'hex', '#16392e', 88, 'rovexa', 'axelon']
+].map(([id, name, design, color, number, lead, partner]) => ({ id, name, color, accent: designs.get(design).colors[1], number,
+  livery: cleanLivery({ design, a: designs.get(design).colors[0], b: designs.get(design).colors[1], num: 'plate',
+    st: { door: lead, hood: lead, front: partner, rear: partner, sill: 'zelora', roof: 'vantory', tail: lead } }) }));
+
+export function liveryPackage(pack) {
+  return { color: pack.color, accent: pack.accent, number: pack.number, livery: cleanLivery(pack.livery), liveryReady: 1 };
+}
+
+export function factoryLivery(spec) {
+  const ids = ['ferrari296', 'huracan', 'porsche992', 'm4gt3', 'amg', 'r8', 'mclaren720', 'vantage', 'lp770', 'm3', 'r34'];
+  const index = Math.max(0, ids.indexOf(spec.id));
+  const out = liveryPackage(LIVERY_PACKS[index % LIVERY_PACKS.length]);
+  if (spec.category !== 'GT3') {
+    out.color = spec.defaultColor; out.accent = spec.defaultAccent;
+    out.livery = cleanLivery({ design: ['edges', 'center', 'retro'][index % 3], num: 'plain',
+      st: { rear: SPONSORS[index + 1].id } });
+  }
+  return out;
+}
+
+/** Einmal pro Auto; gewählte Farben, Nummern und Folien bleiben erhalten. */
+export function migrateLivery(choice, spec, stock = spec, stockNumber) {
+  if (choice.liveryReady === 1) return choice;
+  const l = cleanLivery(choice.livery);
+  const empty = l.design === 'none' && !l.a && !l.b && l.num === 'none' && !l.name && l.fin === 'gloss' && !Object.keys(l.st).length;
+  const original = (!choice.color || choice.color.toLowerCase() === stock.defaultColor?.toLowerCase())
+    && (!choice.accent || choice.accent.toLowerCase() === stock.defaultAccent?.toLowerCase())
+    && (stockNumber === undefined || choice.number === undefined || choice.number === stockNumber);
+  if (empty && original) {
+    const number = choice.number;
+    Object.assign(choice, factoryLivery(spec));
+    if (number !== undefined) choice.number = number;
+  }
+  choice.liveryReady = 1;
+  return choice;
+}
+
 const poly = (g, color, points) => {
   g.fillStyle = color; g.beginPath();
   points.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));

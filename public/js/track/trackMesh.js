@@ -204,7 +204,7 @@ function buildTerrain(track, place, gfx, group, mat, theme) {
       pos[k * 3] = x; pos[k * 3 + 1] = h.y - (skirt ? 5 : 0); pos[k * 3 + 2] = z; uv[k * 2] = x * 0.11; uv[k * 2 + 1] = z * 0.11;
       let r = 0, g = 0, b = 0;                                    // Bodenart über fünf Punkte gemittelt, sonst sieht man Klötzchen
       for (const [ox, oz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) { const q = GROUND[h.nearTrack || h.dist < 14 ? 0 : landAt(place, x + ox, z + oz)]; r += q[0] / 5; g += q[1] / 5; b += q[2] / 5; }
-      const m = 0.82 + vnoise(x * 0.02, z * 0.02) * 0.2 + vnoise(x * 0.11, z * 0.11) * 0.16, dry = vnoise(x * 0.007 + 40, z * 0.007) * 0.22;
+      const m = 0.82 + vnoise(x * 0.02, z * 0.02) * 0.2 + vnoise(x * 0.11, z * 0.11) * 0.16 + (gfx.details ? (vnoise(x * 0.003, z * 0.003) - 0.5) * 0.32 : 0), dry = vnoise(x * 0.007 + 40, z * 0.007) * 0.22;
       col[k * 3] = r * (m + dry) * tone[0]; col[k * 3 + 1] = g * m * tone[1]; col[k * 3 + 2] = b * (m - dry * 0.4) * tone[2];
       if (i < w - 1 && j < w - 1) idx.push(k, k + w, k + 1, k + 1, k + w, k + w + 1);
     }
@@ -268,9 +268,10 @@ export function buildTrackScene(track, opts = {}) {
     dA: () => -rh, dB: () => rh, lat: rich ? 24 : 8, uvFn: (i, t, d) => [d * 0.22, i * DS * 0.22],
     colorFn: (i, t, d) => {
       const dl = Math.abs(d - line[i].d), braking = opts.profile ? Math.max(0, opts.profile[i] - opts.profile[(i + 30) % N]) / 30 : 0;
-      const rubber = Math.exp(-dl * dl / 4.5) * (0.3 + Math.min(0.25, braking)), groove = Math.exp(-Math.pow(Math.abs(dl - 0.8) / 0.35, 2)) * 0.1;
+      const rubber = Math.exp(-dl * dl / 4.5) * ((rich ? 0.39 : 0.3) + Math.min(0.25, braking)), groove = Math.exp(-Math.pow(Math.abs(dl - 0.8) / 0.35, 2)) * 0.1;
       const macro = rich ? (vnoise(i * 0.021, d * 0.4) - 0.5) * 0.2 + (vnoise(i * 0.004 + 9, d * 0.1) - 0.5) * 0.22 : 0;
-      const v = 1.02 - rubber - groove + macro + smoothstep(rh - 1.6, rh, Math.abs(d)) * 0.16;
+      const section = rich ? (hash(Math.floor(P[i].s / 180)) - 0.5) * 0.16 : 0;
+      const v = 1.02 - rubber - groove + macro + section + smoothstep(rh - 1.6, rh, Math.abs(d)) * 0.16;
       return [v, v * 0.995, v * 0.985];
     }
   }));
@@ -285,7 +286,11 @@ export function buildTrackScene(track, opts = {}) {
   for (const side of [-1, 1]) addStatic(curbMat, ribbon(track, {
     dA: () => side * rh, dB: () => side * (rh + 1.3), lat: rich ? 6 : 2, flatColors: true, include: (i) => side > 0 ? P[i].curbR : P[i].curbL,
     heightFn: (i, d) => 0.045 * Math.sin(Math.PI * Math.min(1, Math.max(0, (Math.abs(d) - rh) / 1.3)) ** 0.7) + 0.004,
-    colorFn: (i) => { const c = curbCols[i % curbCols.length], v = 0.86 + vnoise(i * 0.7, side) * 0.14; return [c.r * v, c.g * v, c.b * v]; }
+    colorFn: (i, t) => {
+      const c = curbCols[i % curbCols.length], v = 0.86 + vnoise(i * 0.7, side) * 0.14;
+      const wear = rich ? (1 - t) * (0.12 + vnoise(i * 0.37, side) * 0.25) : 0;
+      return [c.r * v * (1 - wear) + wear * 0.19, c.g * v * (1 - wear) + wear * 0.18, c.b * v * (1 - wear) + wear * 0.16];
+    }
   }));
 
   /* --------------------------- Auslauf: Randstreifen, Gras, Kies */
@@ -298,15 +303,22 @@ export function buildTrackScene(track, opts = {}) {
   const tone = THEME[theme] || [1, 1, 1];
   for (const side of [-1, 1]) {
     const wall = (i) => Math.min(side > 0 ? P[i].wallR : P[i].wallL, innerLim[side][i] - 1.5), curb = (i) => side > 0 ? P[i].curbR : P[i].curbL;
-    addStatic(asphaltMat, ribbon(track, { dA: (i) => side * (curb(i) ? rh + 1.3 : rh), dB: () => side * (rh + 2.2), heightFn: () => 0.002, uvFn: (i, t, d) => [d * 0.22, i * DS * 0.22],
-      colorFn: (i, t) => { const v = 1.12 - t * 0.12; return [v, v, v * 0.97]; } }));
-    addStatic(grassMat, ribbon(track, { dA: () => side * (rh + 2.2), dB: (i) => side * (wall(i) + 1.5), lat: rich ? 4 : 2, heightFn: (i, d, t) => -0.02 - t * 0.04,
+    const verge = i => rh + 2.2 + (rich ? (vnoise(i * 0.31, side) - 0.5) * 0.22 : 0);
+    addStatic(asphaltMat, ribbon(track, { dA: (i) => side * (curb(i) ? rh + 1.3 : rh), dB: i => side * verge(i), heightFn: () => 0.002, uvFn: (i, t, d) => [d * 0.22, i * DS * 0.22],
+      colorFn: (i, t) => { const v = 1.12 - t * 0.12; const dust = rich ? t * t * 0.13 : 0; return [v + dust, v + dust * 0.6, v * 0.97]; } }));
+    addStatic(grassMat, ribbon(track, { dA: i => side * verge(i), dB: (i) => side * (wall(i) + 1.5), lat: rich ? 4 : 2, heightFn: (i, d, t) => -0.02 - t * 0.04,
       uvFn: (i, t, d) => { const p = P[i]; return [(p.x + p.rx * d) * 0.11, (p.z + p.rz * d) * 0.11]; },
-      colorFn: (i, t) => { const m = 0.95 + vnoise(i * 0.06, t * 3 + side * 7) * 0.26 + (Math.floor(P[i].s / 9) % 2 ? 0.05 : 0), worn = t < 0.1 ? 0.12 : 0; return [(m + worn) * tone[0], m * tone[1], m * tone[2]]; } }));
+      colorFn: (i, t, d) => {
+        const x = P[i].x + P[i].rx * d, z = P[i].z + P[i].rz * d;
+        const macro = rich ? (vnoise(x * 0.009, z * 0.009) - 0.5) * 0.5 : 0;
+        const cut = rich ? (Math.floor((Math.abs(d) - rh) / 2.5) % 2 ? 0.07 : -0.04) * (1 - t) : (Math.floor(P[i].s / 9) % 2 ? 0.05 : 0);
+        const m = 0.95 + vnoise(i * 0.06, t * 3 + side * 7) * 0.26 + cut + macro, worn = t < 0.1 ? 0.12 : 0;
+        return [(m + worn) * tone[0], m * tone[1], (m - (rich ? worn * 0.5 : 0)) * tone[2]];
+      } }));
     // Kiesbett läuft an beiden Enden schräg aus
     const bed = (i) => side > 0 ? P[i].gravelR : P[i].gravelL, taper = (i) => { for (let k = 1; k < 14; k++) if (!bed((i + k) % N) || !bed((i - k + N) % N)) return smoothstep(0, 14, k); return 1; };
     addStatic(gravelMat, ribbon(track, { dA: () => side * (rh + 3.5), dB: (i) => side * (rh + 3.6 + (wall(i) - rh - 4.8) * taper(i)), lat: rich ? 4 : 2, heightFn: (i, d, t) => 0.012 + (rich ? (vnoise(i * 0.5, t * 9) - 0.5) * 0.03 : 0),
-      uvFn: (i, t, d) => { const p = P[i]; return [(p.x + p.rx * d) * 0.3, (p.z + p.rz * d) * 0.3]; }, colorFn: (i, t) => { const v = 0.86 + vnoise(i * 0.12, t * 4) * 0.2; return [v, v, v]; },
+      uvFn: (i, t, d) => { const p = P[i]; return [(p.x + p.rx * d) * 0.3, (p.z + p.rz * d) * 0.3]; }, colorFn: (i, t) => { const v = 0.86 + vnoise(i * 0.12, t * 4) * 0.2; const rake = rich ? Math.cos(t * 70) * 0.035 + (vnoise(i * 0.009, t) - 0.5) * 0.18 : 0; return [v + rake, (v + rake) * 0.97, (v + rake) * 0.9]; },
       include: (i) => (side > 0 ? P[i].gravelR : P[i].gravelL) && wall(i) - 1.2 > rh + 4 }));
   }
 

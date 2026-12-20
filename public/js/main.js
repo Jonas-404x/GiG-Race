@@ -16,7 +16,7 @@ import { Net } from './net/net.js';
 import { DEFAULT_SETTINGS, GFX_PRESETS, applyPreset, detectPreset, guessPreset, migrate } from './settings.js';
 import { renderSettingsPanel } from './ui/settingsUi.js';
 import { renderLivery, randomLivery } from './ui/liveryUi.js';
-import { cleanLivery } from './cars/livery.js';
+import { cleanLivery, migrateLivery } from './cars/livery.js';
 import { Account } from './account.js';
 import { row, stepper, slider, toggle, bindControls } from './ui/controls.js';
 
@@ -36,6 +36,17 @@ const defaults = {
   at: 0, uid: ''       // letzte Änderung und Konto, zu dem dieser Stand gehört
 };
 let cfg = load();
+prepareLiveries(); store();
+function prepareLiveries() {
+  cfg.choice.forEach((c, i) => {
+    const spec = getCar(c.car), base = defaults.choice[i];
+    const stock = c.car === base.car ? { defaultColor: base.color, defaultAccent: base.accent } : spec;
+    // Frühere Startfarben und Fahrzeugfarben gelten beide als Werkseinstellung.
+    const colors = c.color === spec.defaultColor && c.accent === spec.defaultAccent ? spec : stock;
+    migrateLivery(c, spec, colors, base.number);
+  });
+  for (const [id, paint] of Object.entries(cfg.paints || {})) if (paint && CARS.some(c => c.id === id)) migrateLivery(paint, getCar(id));
+}
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -61,14 +72,16 @@ const DEVICE = (() => {
   } catch { return 'ohnespeich'; }
 })();
 /** Was in die Cloud geht. Grafik bleibt auf dem Gerät: Schul-PC und Spiele-PC brauchen verschiedene Einstellungen. */
-const snapshot = () => ({ v: 1, at: cfg.at, name: cfg.name, name2: cfg.name2 || 'Spieler 2', choice: cfg.choice, paints: cfg.paints || {}, race: cfg.race,
+const snapshot = () => ({ v: 1, at: cfg.at, name: cfg.name, name2: cfg.name2 || 'Spieler 2', choice: cfg.choice, paints: cfg.paints || {}, race: { ...cfg.race, designs: 1 },   // designs: leere Autos sind Absicht, nicht nachträglich gestalten
   settings: { view: cfg.view, sound: cfg.sound, assists: cfg.assists, volume: cfg.volume }, best: cfg.best, stats: cfg.stats });
 function useSave(d) {
   const known = (c) => CARS.some(x => x.id === c?.car);
   if (d.name) cfg.name = d.name;
   if (d.name2) cfg.name2 = d.name2;
-  if (Array.isArray(d.choice)) d.choice.slice(0, 2).forEach((c, i) => { if (known(c)) cfg.choice[i] = { ...cfg.choice[i], livery: undefined, ...c }; });
+  if (Array.isArray(d.choice)) d.choice.slice(0, 2).forEach((c, i) => { if (known(c)) cfg.choice[i] = { ...cfg.choice[i], livery: undefined, liveryReady: undefined, ...c }; });
   cfg.paints = { ...cfg.paints, ...d.paints };
+  if (d.race?.designs) for (const c of [...cfg.choice, ...Object.values(cfg.paints)]) if (c?.livery) c.liveryReady = 1;
+  prepareLiveries();
   cfg.race = { ...cfg.race, ...d.race, track: TRACKS.some(t => t.id === d.race?.track) ? d.race.track : cfg.race.track };
   for (const k of ['view', 'sound', 'assists']) Object.assign(cfg[k], d.settings?.[k]);
   if (Number.isFinite(d.settings?.volume)) cfg.volume = d.settings.volume;
@@ -99,7 +112,7 @@ account = new Account({
       if (mine && data && cfg.at > data.at) setTimeout(() => account.queue(), 0);
     } else if (cfg.uid) {                                   // abgemeldet: Stand des Gastes zurückholen, nichts vom Konto liegen lassen
       let guest = null; try { guest = localStorage.getItem(GUEST); if (guest) localStorage.setItem(STORE, guest); else localStorage.removeItem(STORE); } catch { /* privater Modus */ }
-      const gfx = cfg.gfx; cfg = load(); cfg.gfx = gfx; cfg.uid = ''; store();
+      const gfx = cfg.gfx; cfg = load(); prepareLiveries(); cfg.gfx = gfx; cfg.uid = ''; store();
     }
     accountButton();
     if (!app.race && currentScreen()) { show.carKey = ''; go(currentScreen(), false); }
@@ -347,7 +360,7 @@ document.addEventListener('click', (e) => {
 function renderDeck() {
   const spec = getCar(cfg.choice[0].car), tr = TRACKS.find(t => t.id === cfg.race.track) || TRACKS[0], r = cfg.race, best = cfg.best?.[tr.id]?.[spec.id];
   const cell = (go, label, main, sub, extra = '') => `<button type="button" data-go="${go}">${extra}<div><small>${label}</small><b>${escapeHtml(main)}</b><span>${sub}</span></div></button>`;
-  $('#menu-deck').innerHTML = cell('garage', 'Auto', spec.short, `${Math.round(spec.phys.peakPower / 735.5)} PS · ${spec.phys.mass} kg`)
+  $('#menu-deck').innerHTML = cell('garage', 'Auto und Design', spec.short, `${Math.round(spec.phys.peakPower / 735.5)} PS · ${spec.phys.mass} kg`)
     + cell('single', 'Strecke', tr.name, `${km(tr.id)} km · ${escapeHtml(tr.place || '')}`, trackSvg(getTrack(tr.id)))
     + cell('single', 'Persönliche Bestzeit', best ? fmtTime(best) : '-:--.---', best ? escapeHtml(spec.short) : 'Noch keine Runde')
     + cell('single', 'Rennen', r.mode === 'laps' ? `${r.laps} ${r.laps === 1 ? 'Runde' : 'Runden'}` : `${r.minutes} Minuten`, `${r.bots} Gegner · ${LEVELS[r.botLevel]}`);
@@ -387,7 +400,7 @@ function renderGarage() {
   $('#car-stats').innerHTML = statBars(spec);
   $('#car-class').textContent = `${spec.category} · ${{ RWD: 'Heckantrieb', AWD: 'Allrad' }[spec.phys.drive] || spec.phys.drive}`;
   renderLivery($('#lab'), {
-    choice: ch, spec, onChange: () => { save(); showroomCar(ch); },
+    choice: ch, spec, onChange: () => { ch.liveryReady = 1; save(); showroomCar(ch); },
     name: { get: () => slot === 0 ? cfg.name : (cfg.name2 || 'Spieler 2'), set: (v) => { if (slot === 0) cfg.name = v || 'Fahrer'; else cfg.name2 = v || 'Spieler 2'; save(); } }
   });
   showroomCar(ch);
@@ -399,8 +412,9 @@ $('#car-list').addEventListener('click', (e) => {
   if (ch.car === b.dataset.car) return;
   // Jedes Auto merkt sich seine Farben
   const spec = getCar(b.dataset.car), mine = (cfg.paints ??= {});
-  mine[ch.car] = { color: ch.color, accent: ch.accent, livery: ch.livery };
-  Object.assign(ch, { color: spec.defaultColor, accent: spec.defaultAccent, livery: undefined }, mine[spec.id], { car: spec.id });
+  mine[ch.car] = { color: ch.color, accent: ch.accent, number: ch.number, livery: ch.livery, liveryReady: ch.liveryReady };
+  Object.assign(ch, { color: spec.defaultColor, accent: spec.defaultAccent, number: mine[spec.id] ? ch.number : undefined, livery: undefined, liveryReady: undefined }, mine[spec.id], { car: spec.id });
+  migrateLivery(ch, spec);
   save(); renderGarage();
 });
 function leaveGarage() {
@@ -464,7 +478,7 @@ function renderSetup() {
   const s = cfg.race, split = app.mode === 'split';
   if (split) s.bots = Math.min(s.bots, 10);
   $('#setup-title').textContent = split ? 'Splitscreen' : 'Rennen';
-  $('#setup-cars').innerHTML = cfg.choice.slice(0, split ? 2 : 1).map((c, i) => `<button type="button" class="my-car" data-slot="${i}">${thumb(c.car)}<div><b>${escapeHtml(getCar(c.car).name)}</b><small>${split ? `Spieler ${i + 1}, ` : ''}Auto wechseln</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>`).join('');
+  $('#setup-cars').innerHTML = cfg.choice.slice(0, split ? 2 : 1).map((c, i) => `<button type="button" class="my-car" data-slot="${i}">${thumb(c.car)}<div><b>${escapeHtml(getCar(c.car).name)}</b><small>${split ? `Spieler ${i + 1}, ` : ''}Auto und Design</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>`).join('');
   $('#track-list').innerHTML = TRACKS.map(t => `<button type="button" class="track-card" data-track="${t.id}">${trackSvg(getTrack(t.id))}<div><b>${escapeHtml(t.name)}</b><small>${km(t.id)} km</small></div></button>`).join('');
   const time = () => { $('#setup-time').textContent = estimate(s); };
   raceOptions($('#setup-opts'), s, { split, onChange: () => { save(); time(); } });

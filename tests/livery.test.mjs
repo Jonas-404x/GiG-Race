@@ -1,7 +1,98 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { CARS, getCar } from '../public/js/cars/specs.js';
+import { renderLivery } from '../public/js/ui/liveryUi.js';
 import { DESIGNS, SPONSORS, SLOTS, NUMBER_STYLES, DEFAULT_LIVERY,
+  LIVERY_PACKS, liveryPackage, factoryLivery, migrateLivery,
   cleanLivery, drawLivery, acquireLivery, wrapPaint } from '../public/js/cars/livery.js';
+
+test('Fertige Pakete und jedes Werksdesign haben gültige Nummern und Sponsoren', () => {
+  assert.equal(LIVERY_PACKS.length, 8);
+  const looks = new Set();
+  for (const spec of CARS) {
+    const p = factoryLivery(spec);
+    assert.deepEqual(cleanLivery(p.livery), p.livery);
+    assert.notEqual(p.livery.design, 'none'); assert.notEqual(p.livery.num, 'none');
+    assert.ok(Object.keys(p.livery.st).length >= 1);
+    if (spec.category !== 'GT3') assert.ok(Object.keys(p.livery.st).length <= 3);
+    assert.ok(!looks.has(JSON.stringify(p))); looks.add(JSON.stringify(p));
+  }
+  for (const pack of LIVERY_PACKS) {
+    const p = liveryPackage(pack), g = context();
+    drawLivery(g, 512, p.livery, { number: p.number });
+    assert.ok(g.calls.some(c => c.method === 'fillText' && c.args[0] === String(p.number)));
+    assert.ok(g.calls.some(c => c.method === 'fillText' && c.args[0] === SPONSORS.find(s => s.id === p.livery.st.door).name));
+    p.livery.st.door = 't:TEST'; assert.notEqual(pack.livery.st.door, 't:TEST');
+  }
+});
+
+test('Migration ist einmalig und schützt alle bewussten Einstellungen', () => {
+  const spec = getCar('porsche992');
+  const old = { car: spec.id, color: spec.defaultColor, accent: spec.defaultAccent, number: 7, livery: cleanLivery() };
+  migrateLivery(old, spec, spec, 7);
+  assert.equal(old.liveryReady, 1); assert.notEqual(old.livery.design, 'none'); assert.equal(old.number, 7);
+  old.livery = cleanLivery();
+  const saved = JSON.parse(JSON.stringify(old));
+  migrateLivery(saved, spec, spec, 7); assert.deepEqual(saved, old);
+  for (const change of [{ color: '#123456' }, { accent: '#654321' }, { number: 87 },
+    ...[{ design: 'center' }, { a: '#abcdef' }, { num: 'plain' }, { name: true }, { fin: 'matt' }, { st: { door: 't:TEST' } }].map(livery => ({ livery }))]) {
+    const c = { car: spec.id, color: spec.defaultColor, accent: spec.defaultAccent, number: 7, ...change };
+    const before = structuredClone(c); migrateLivery(c, spec, spec, 7);
+    assert.deepEqual(c, { ...before, liveryReady: 1 });
+  }
+});
+
+test('Kontostand ersetzt lokale Merker; leere Altstände und gespeicherte Autos werden migriert', () => {
+  const source = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  const prepare = source.slice(source.indexOf('function prepareLiveries()'), source.indexOf('function load()'));
+  const useSave = source.slice(source.indexOf('function useSave(d)'), source.indexOf('function mergeRecords(d)'));
+  const defaults = { choice: [{ car: 'porsche992', color: '#c8ccd0', accent: '#d21f26', number: 7 }, { car: 'm4gt3', color: '#1b3f8f', accent: '#d21f26', number: 21 }] };
+  const cfg = { choice: defaults.choice.map(c => ({ ...c, liveryReady: 1 })), paints: {}, race: {}, view: {}, sound: {}, assists: {} };
+  const ctx = vm.createContext({ cfg, defaults, CARS, getCar, migrateLivery, TRACKS: [{ id: 'test' }] });
+  vm.runInContext(prepare + useSave, ctx);
+  ctx.data = { choice: defaults.choice.map(c => ({ ...c, livery: cleanLivery() })), paints: { r34: { color: getCar('r34').defaultColor, accent: getCar('r34').defaultAccent } } };
+  vm.runInContext('useSave(data)', ctx);
+  assert.notEqual(cfg.choice[0].livery.design, 'none'); assert.notEqual(cfg.paints.r34.livery.design, 'none');
+  ctx.data = { choice: [{ ...defaults.choice[0], liveryReady: 1, livery: cleanLivery() }] };
+  vm.runInContext('useSave(data)', ctx); assert.deepEqual(cfg.choice[0].livery, DEFAULT_LIVERY);
+  const snapshot = source.slice(source.indexOf('const snapshot ='), source.indexOf('function useSave(d)'));
+  vm.runInContext(snapshot + '; globalThis.saved = snapshot()', ctx);
+  assert.equal(ctx.saved.choice[0].liveryReady, 1); assert.equal(ctx.saved.paints.r34.liveryReady, 1);
+  let switchCar;
+  ctx.$ = () => ({ addEventListener(event, fn) { switchCar = fn; } });
+  ctx.app = { garageSlot: 0 }; ctx.save = () => {}; ctx.renderGarage = () => {};
+  const start = source.indexOf("$('#car-list').addEventListener('click'");
+  vm.runInContext(source.slice(start, source.indexOf('function leaveGarage()', start)), ctx);
+  const select = car => switchCar({ target: { closest() { return { dataset: { car } }; } } });
+  select('amg'); assert.equal(cfg.choice[0].number, factoryLivery(getCar('amg')).number);
+  select('porsche992'); assert.deepEqual(cfg.choice[0].livery, DEFAULT_LIVERY); assert.equal(cfg.choice[0].liveryReady, 1);
+});
+
+test('Editor setzt Gesamtpakete sofort, merkt Ohne und bearbeitet einzelne Sponsorplätze', () => {
+  const node = { scrollTop: 0, focus() {}, querySelectorAll() { return []; } };
+  const root = { innerHTML: '', querySelector() { return node; } };
+  const choice = { car: 'porsche992', ...factoryLivery(getCar('porsche992')) };
+  let changes = 0;
+  renderLivery(root, { choice, spec: getCar(choice.car), name: { get: () => 'Fahrer', set() {} }, onChange() { changes++; } });
+  assert.match(root.innerHTML, /Fertige Designs/); assert.equal((root.innerHTML.match(/data-pack=/g) || []).length, 8);
+  const click = (dataset, seg) => root.onclick({ target: { closest() { return { dataset, parentElement: { dataset: { seg } } }; } } });
+  click({ pack: 'coast' }); assert.equal(choice.number, 44); assert.equal(choice.color, LIVERY_PACKS[3].color); assert.equal(changes, 1);
+  click({ act: 'bare' }); assert.deepEqual(choice.livery, { ...DEFAULT_LIVERY, a: choice.color, b: choice.accent }); assert.equal(choice.liveryReady, 1);
+  const cloud = { ...choice, livery: cleanLivery(choice.livery) }; delete cloud.liveryReady;
+  migrateLivery(cloud, getCar(choice.car)); assert.equal(cloud.livery.design, 'none');
+  click({ mode: 'custom' }); click({ lab: 'stickers' });
+  click({ v: 'few' }, 'sponsors'); assert.equal(Object.keys(choice.livery.st).length, 3);
+  click({ place: 'hood' }); assert.equal((root.innerHTML.match(/data-slot-id=/g) || []).length, 1);
+  root.onchange({ target: { dataset: { slotId: 'hood' }, value: 'elqet', hasAttribute: () => false } });
+  assert.equal(choice.livery.st.hood, 'elqet');
+  root.oninput({ target: { dataset: { in: 'number' }, value: '82' } }); assert.equal(choice.number, 82);
+  root.oninput({ target: { dataset: { text: 'hood' }, value: 'Team' } }); assert.equal(choice.livery.st.hood, 't:TEAM');
+  click({ v: 'many' }, 'sponsors'); assert.equal(Object.keys(choice.livery.st).length, 7); assert.equal(choice.livery.st.hood, 't:TEAM');
+  click({ v: 'none' }, 'sponsors'); assert.deepEqual(choice.livery.st, {});
+  const count = changes; click({ act: 'random' }); assert.equal(changes, count + 1); assert.notEqual(choice.livery.design, 'none');
+});
 
 /* Aufzeichnender Canvas ohne DOM: unbekannte Methoden sind absichtlich Fehler.
    Die Matrix hilft, echte Leserichtung und Platzierung unabhängig zu prüfen. */

@@ -107,7 +107,7 @@ function webAudio({ rejectWorklet = false, noWorklet = false } = {}) {
     value = 0;
     setTargetAtTime(v) { assert.ok(Number.isFinite(v)); this.value = v; }
     setValueAtTime(v) { this.setTargetAtTime(v); }
-    linearRampToValueAtTime(v) { this.setTargetAtTime(v); }
+    linearRampToValueAtTime(v, time) { this.rampTime = time; this.setTargetAtTime(v); }
     exponentialRampToValueAtTime(v) { this.setTargetAtTime(v); }
     cancelScheduledValues() {}
     cancelAndHoldAtTime() {}
@@ -197,6 +197,31 @@ test('Synchroner Start, spätes Nachrüsten, 12 Autos und höchstens vier Workle
   assert.equal(worklets.filter(w => !w.closed).length, 0);
   assert.ok(nodes.filter(n => n.started).every(n => n.stopped && n.disconnected), 'Alle Quellen beendet und getrennt');
 });
+test('Pause blendet in 80 ms ohne Drehzahländerung; Getriebe folgt Rädern, Gang, Last und Ansicht', async () => {
+  const { system, tick } = webAudio();
+  await system.ready;
+  const car = system.createCarSound(CARS[0].sound, {volume:.9});
+  const state = {rpm:6000,gear:3,wheelOmega:150,gearRatio:5,local:true,load:1,throttle:1};
+  car.update(state);
+  const voice = car.voice, frequency = voice.gearOsc.frequency.value, outside = voice.gearGain.gain.value;
+  assert.ok(frequency > 1000 && outside > .08);
+  car.update({...state,inside:true}); assert.ok(voice.gearGain.gain.value > outside*2);
+  const inside = voice.gearGain.gain.value;
+  car.update({...state,inside:true,load:0,throttle:0}); assert.ok(voice.gearGain.gain.value < inside*.4);
+  assert.equal(voice.gearFilter.frequency.value,2300);
+  car.update({...state,wheelOmega:75}); assert.equal(voice.gearOsc.frequency.value,frequency/2);
+  car.update({...state,gear:4,gearRatio:4}); assert.notEqual(voice.gearOsc.frequency.value,frequency);
+  car.update({...state,shift:true}); assert.equal(voice.shiftGain.gain.rampTime,.045);
+  system.setMix({gears:.2}); assert.equal(voice.gearBus.gain.value,.2);
+  system.setPaused(true); assert.equal(system.veil.gain.value,0); assert.equal(system.veil.gain.rampTime,.08);
+  assert.equal(voice.motor.last.rpm,6000*CARS[0].sound.pitch);
+  system.setPaused(false); assert.equal(system.veil.gain.value,1); assert.equal(system.ctx.state,'running');
+  car.update({...state,local:false}); assert.equal(voice.gearGain.gain.value,0);
+  const road = system.createCarSound(CARS.find(c=>c.id==='m3').sound);
+  road.update(state); assert.ok(road.voice.gearGain.gain.value < outside*.05);
+  for (const c of [car,road]) c.dispose(); tick();
+});
+
 for (const options of [{ noWorklet: true }, { rejectWorklet: true }]) test(`Ersatzklang und Pause: ${JSON.stringify(options)}`, async () => {
   const { system, tick } = webAudio(options);
   const car = system.createCarSound({ type: 'i6turbo' });

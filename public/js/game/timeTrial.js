@@ -38,7 +38,7 @@ export class TimeTrial {
     if (t - (this.samples.at(-1)?.t ?? -100) >= 1000/15) this.samples.push(this.sample(t));
   }
   cross(rt) {
-    const c=this.car, tr=this.race.track, ms=rt-c.lapStart;
+    const c=this.car, tr=this.race.track, ms=Math.round(rt-c.lapStart);
     if (c.crossedStart) {
       c.lapsDone++; c.lastLap=ms;
       if (this.valid && c.sectorMask === 3 && ms > 10000) {

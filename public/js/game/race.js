@@ -612,6 +612,7 @@ export class Race {
   resetCar(c, manual) {
     this.trial?.invalidate();
     const v = c.vehicle, tr = this.track;
+    for (const view of this.views) if (view.car === c) view.init = false;   // Kamera sofort hinter das Auto
     // Auf die Ideallinie etwas zurück setzen
     const s = tr.wrapS(v.trackS - (manual ? 0 : 10));
     const i = Math.floor(s / 2) % tr.n;

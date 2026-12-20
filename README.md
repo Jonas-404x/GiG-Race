@@ -13,7 +13,8 @@ Rennspiel für den Browser: GT3-Autos auf acht echten Rennstrecken, allein, zu z
 ## Was drin ist
 
 - **11 Autos:** acht GT3-Wagen und drei Sportwagen, jeweils mit eigenen Scheinwerfern, Bremslichtern und drehendem Lenkrad
-- **Designwerkstatt:** Lackart, Designs, Startnummer und Aufkleber selbst zusammenstellen
+- **Zeitfahren:** allein auf der Strecke gegen den durchscheinenden Geist der eigenen besten Runde
+- **Designwerkstatt:** fertige Designs mit einem Klick, oder Lackart, Startnummer und Aufkleber selbst zusammenstellen
 - **8 echte Strecken:** Nürburgring, Spa-Francorchamps, Monza, Hockenheim, Spielberg, Silverstone, Zandvoort und Brands Hatch, mit echtem Verlauf, Höhenprofil, Wäldern und Gebäuden aus offenen Geodaten, Boxengasse und drei Tageszeiten
 - **Fahrphysik mit 240 Hz:** Reifen, Gewichtsverlagerung, Abtrieb, Reifenverschleiß, dazu ABS, Traktionskontrolle und Stabilitätshilfe zum Abschalten
 - **Ideallinie** mit Bremsanzeige

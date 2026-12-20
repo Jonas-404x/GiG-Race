@@ -76,8 +76,8 @@ export class PlayerHud {
 
   update(dt, d) {
     // d: { pos, total, lap, laps, mode, lapTime, last, best, speed, gear, rpm, maxRpm, shiftRpm, tc, abs, pit, wear, delta, timeLeft }
-    this.set('pos', this.posEl, `<b>${d.pos}</b><span>/${d.total}</span>`, true);
-    const lapTxt = d.mode === 'trial' ? `Zeitfahren · Runde ${d.lap}` : d.mode === 'time'
+    this.set('pos', this.posEl, d.mode === 'trial' ? '' : `<b>${d.pos}</b><span>/${d.total}</span>`, true);
+    const lapTxt = d.mode === 'trial' ? `Runde ${d.lap}` : d.mode === 'time'
       ? (d.timeLeft > 0 ? `Noch ${fmtTime(d.timeLeft, false)}, Runde ${d.lap}` : `Letzte Runde (${d.lap})`)
       : `Runde ${Math.min(d.lap, d.laps)}/${d.laps}`;
     this.set('lap', this.lapEl, lapTxt);

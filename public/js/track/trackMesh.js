@@ -193,6 +193,25 @@ export function terrainSampler(track, place) {
 function buildTerrain(track, place, gfx, group, mat, theme) {
   const fine = gfx.terrain, TILE = 288, coarse = 36, room = 2 + fine * 1.5, sample = terrainSampler(track, place), tone = THEME[theme] || [1, 1, 1];
   const x1 = place.x0 + (place.nx - 1) * place.cell, z1 = place.z0 + (place.nz - 1) * place.cell;
+  // In Haarnadeln reicht die Auslaufzone bis an einen höher liegenden Streckenteil heran:
+  // der Boden muss unter jeder Auslaufzone bleiben, nicht nur unter der nächstgelegenen.
+  const reach = fine * 1.1, verge = new Map(), cellOf = (x, z) => Math.floor(x / reach) * 100003 + Math.floor(z / reach);
+  for (let i = 0; i < track.n; i += 2) {
+    const p = track.p[i];
+    for (const side of [-1, 1]) for (let d = track.roadHalf, end = (side > 0 ? p.wallR : p.wallL) + 1.5; ; d = Math.min(end, d + 4)) {
+      const x = p.x + p.rx * side * d, z = p.z + p.rz * side * d, key = cellOf(x, z);
+      if (!verge.has(key)) verge.set(key, []);
+      verge.get(key).push(x, z, p.y - 0.35);
+      if (d >= end) break;
+    }
+  }
+  const under = (x, z, y) => {
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const list = verge.get(cellOf(x + a * reach, z + b * reach)); if (!list) continue;
+      for (let k = 0; k < list.length; k += 3) if (list[k + 2] < y && (list[k] - x) ** 2 + (list[k + 1] - z) ** 2 < reach * reach) y = list[k + 2];
+    }
+    return y;
+  };
   const busy = new Set(), R = 90;
   for (let i = 0; i < track.n; i += 8) { const p = track.p[i]; for (const dx of [-R, 0, R]) for (const dz of [-R, 0, R]) busy.add(Math.floor((p.x + dx - place.x0) / TILE) + ':' + Math.floor((p.z + dz - place.z0) / TILE)); }
   for (let tz = 0; place.z0 + tz * TILE < z1; tz++) for (let tx = 0; place.x0 + tx * TILE < x1; tx++) {
@@ -201,7 +220,7 @@ function buildTerrain(track, place, gfx, group, mat, theme) {
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
       const u = Math.min(n, Math.max(0, i - 1)), v = Math.min(n, Math.max(0, j - 1)), skirt = u !== i - 1 || v !== j - 1;
       const x = place.x0 + tx * TILE + u * c, z = place.z0 + tz * TILE + v * c, h = sample(x, z, room), k = j * w + i;
-      pos[k * 3] = x; pos[k * 3 + 1] = h.y - (skirt ? 5 : 0); pos[k * 3 + 2] = z; uv[k * 2] = x * 0.11; uv[k * 2 + 1] = z * 0.11;
+      pos[k * 3] = x; pos[k * 3 + 1] = under(x, z, h.y) - (skirt ? 5 : 0); pos[k * 3 + 2] = z; uv[k * 2] = x * 0.11; uv[k * 2 + 1] = z * 0.11;
       let r = 0, g = 0, b = 0;                                    // Bodenart über fünf Punkte gemittelt, sonst sieht man Klötzchen
       for (const [ox, oz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) { const q = GROUND[h.nearTrack || h.dist < 14 ? 0 : landAt(place, x + ox, z + oz)]; r += q[0] / 5; g += q[1] / 5; b += q[2] / 5; }
       const m = 0.82 + vnoise(x * 0.02, z * 0.02) * 0.2 + vnoise(x * 0.11, z * 0.11) * 0.16 + (gfx.details ? (vnoise(x * 0.003, z * 0.003) - 0.5) * 0.32 : 0), dry = vnoise(x * 0.007 + 40, z * 0.007) * 0.22;

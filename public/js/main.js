@@ -478,10 +478,10 @@ function renderSetup() {
   const s = cfg.race, split = app.mode === 'split', trial = app.mode === 'trial';
   if (split) s.bots = Math.min(s.bots, 10);
   $('#setup-title').textContent = trial ? 'Zeitfahren' : split ? 'Splitscreen' : 'Rennen';
-  $('#setup-start b').textContent = trial ? 'Zeitfahren starten' : 'Rennen starten';
+  $('#setup-start b').textContent = trial ? 'Losfahren' : 'Rennen starten';
   $('#setup-cars').innerHTML = cfg.choice.slice(0, split ? 2 : 1).map((c, i) => `<button type="button" class="my-car" data-slot="${i}">${thumb(c.car)}<div><b>${escapeHtml(getCar(c.car).name)}</b><small>${split ? `Spieler ${i + 1}, ` : ''}Auto und Design</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>`).join('');
   $('#track-list').innerHTML = TRACKS.map(t => `<button type="button" class="track-card" data-track="${t.id}">${trackSvg(getTrack(t.id))}<div><b>${escapeHtml(t.name)}</b><small>${km(t.id)} km</small></div></button>`).join('');
-  const time = () => { $('#setup-time').textContent = trial ? 'Endlose Runden · Beenden über Pause' : estimate(s); };
+  const time = () => { $('#setup-time').textContent = trial ? 'Endlose Runden' : estimate(s); };
   if (trial) {
     const root = $('#setup-opts');
     root.innerHTML = row('Tageszeit', stepper('timeOfDay', TOD, 'Tageszeit'));

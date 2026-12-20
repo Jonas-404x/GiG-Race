@@ -125,7 +125,7 @@ function accountButton() {
 }
 
 const app = {
-  mode: 'single',      // single | split | online
+  mode: 'single',      // single | trial | split | online
   garageSlot: 0,       // welcher Spieler gerade in der Garage ist
   garageReturn: null,  // Ziel nach der Garage
   history: [],
@@ -475,13 +475,18 @@ function estimate(s) {
   return `ca. ${Math.max(1, Math.round(lap * s.laps / 60))} min`;
 }
 function renderSetup() {
-  const s = cfg.race, split = app.mode === 'split';
+  const s = cfg.race, split = app.mode === 'split', trial = app.mode === 'trial';
   if (split) s.bots = Math.min(s.bots, 10);
-  $('#setup-title').textContent = split ? 'Splitscreen' : 'Rennen';
+  $('#setup-title').textContent = trial ? 'Zeitfahren' : split ? 'Splitscreen' : 'Rennen';
+  $('#setup-start b').textContent = trial ? 'Zeitfahren starten' : 'Rennen starten';
   $('#setup-cars').innerHTML = cfg.choice.slice(0, split ? 2 : 1).map((c, i) => `<button type="button" class="my-car" data-slot="${i}">${thumb(c.car)}<div><b>${escapeHtml(getCar(c.car).name)}</b><small>${split ? `Spieler ${i + 1}, ` : ''}Auto und Design</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>`).join('');
   $('#track-list').innerHTML = TRACKS.map(t => `<button type="button" class="track-card" data-track="${t.id}">${trackSvg(getTrack(t.id))}<div><b>${escapeHtml(t.name)}</b><small>${km(t.id)} km</small></div></button>`).join('');
-  const time = () => { $('#setup-time').textContent = estimate(s); };
-  raceOptions($('#setup-opts'), s, { split, onChange: () => { save(); time(); } });
+  const time = () => { $('#setup-time').textContent = trial ? 'Endlose Runden · Beenden über Pause' : estimate(s); };
+  if (trial) {
+    const root = $('#setup-opts');
+    root.innerHTML = row('Tageszeit', stepper('timeOfDay', TOD, 'Tageszeit'));
+    bindControls(root, { read: k => s[k], write(k,v) { if (k === 'timeOfDay') { s.timeOfDay = v; save(); } } });
+  } else raceOptions($('#setup-opts'), s, { split, onChange: () => { save(); time(); } });
   showTrack(); time();
 }
 const km = (id) => (getTrack(id).length / 1000).toFixed(1).replace('.', ',');
@@ -495,7 +500,7 @@ function showTrack() {
 }
 $('#track-list').addEventListener('click', (e) => {
   const c = e.target.closest('[data-track]'); if (!c || c.dataset.track === cfg.race.track) return;
-  cfg.race.track = c.dataset.track; save(); showTrack(); $('#setup-time').textContent = estimate(cfg.race);
+  cfg.race.track = c.dataset.track; save(); showTrack(); if (app.mode !== 'trial') $('#setup-time').textContent = estimate(cfg.race);
 });
 $('#setup-cars').addEventListener('click', (e) => {
   const b = e.target.closest('[data-slot]'); if (!b) return;
@@ -536,9 +541,10 @@ function showLoading(on, track) { if (track) { $('#loading-map').innerHTML = tra
 
 function startLocalRace(again = false) {
   const s = { ...cfg.race };
+  if (app.mode === 'trial') Object.assign(s, { mode: 'trial', bots: 0, tireWear: 0, mandatoryPit: false, collisions: false });
   const players = app.mode === 'split' ? 2 : 1;
   const taken = new Set(cfg.choice.slice(0, players).map(c => c.number));
-  const bots = again && app.lastRaceArgs ? app.lastRaceArgs.bots : randomBots(Math.min(s.bots, 12 - players), taken);
+  const bots = app.mode === 'trial' ? [] : again && app.lastRaceArgs ? app.lastRaceArgs.bots : randomBots(Math.min(s.bots, 12 - players), taken);
   const entries = [];
   const humans = [];
   for (let i = 0; i < players; i++) {
@@ -566,10 +572,12 @@ function launchRace({ settings, entries, net = null, startAt = undefined }) {
     try {
       const track = getTrack(settings.track);
       const [assets] = await Promise.all([loadTrackAssets(track.id, cfg.gfx, settings.timeOfDay),
+        ...(settings.mode === 'trial' ? [preloadCar(getCar(entries[0].car).id)] : []),
         ...entries.map(e => preloadCar(getCar(e.car).id, e.kind === 'local' && !cfg.gfx.simpleMaterials))]);
       if (show.car) { show.turn.remove(show.car.root); show.car.dispose(); show.car = null; show.carKey = ''; }
       const race = new Race({ post, assets,
         renderer, container: $('#race-ui'), track, settings, entries, net, startAt, prefs: cfg,
+        onBest: (trackId, carId, ms) => { const best = cfg.best[trackId] ??= {}; best[carId] = Math.min(ms, best[carId] || Infinity); save(); },
         onEnd: (results) => showResults(results)
       });
       app.race = race;
@@ -590,6 +598,7 @@ function recordRace(r) {
     const t = cfg.best[r.track.id] ??= {};
     t[l.spec.id] = Math.min(Math.round(l.bestLap), t[l.spec.id] || Infinity);
   }
+  if (r.timeTrial) { save(); return; }
   const s = cfg.stats[DEVICE] ??= { n: 0, w: 0, p: 0, km: 0, t: 0 };
   s.km = +(s.km + Math.max(0, c.progress || 0) / 1000).toFixed(2); s.t += Math.round(Math.max(0, r.raceTime() || 0) / 1000);
   if (c.finished) { const at = app.place ?? r.order().indexOf(c); s.n++; if (at === 0) s.w++; if (at >= 0 && at < 3) s.p++; }
@@ -639,6 +648,7 @@ function setPause(on) {
   app.race.setPaused(on);
   overlay('ov-pause', on);
   $('#p-restart').style.display = app.mode === 'online' ? 'none' : '';
+  $('#p-quit').textContent = app.mode === 'trial' ? 'Zeitfahren verlassen' : 'Rennen verlassen';
   if (on) $('#p-resume').focus({ preventScroll: true });
 }
 addEventListener('keydown', (e) => {

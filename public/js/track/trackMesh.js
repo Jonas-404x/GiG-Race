@@ -268,7 +268,8 @@ export function buildTrackScene(track, opts = {}) {
     dA: () => -rh, dB: () => rh, lat: rich ? 24 : 8, uvFn: (i, t, d) => [d * 0.22, i * DS * 0.22],
     colorFn: (i, t, d) => {
       const dl = Math.abs(d - line[i].d), braking = opts.profile ? Math.max(0, opts.profile[i] - opts.profile[(i + 30) % N]) / 30 : 0;
-      const rubber = Math.exp(-dl * dl / 4.5) * ((rich ? 0.39 : 0.3) + Math.min(0.25, braking)), groove = Math.exp(-Math.pow(Math.abs(dl - 0.8) / 0.35, 2)) * 0.1;
+      // breit und weich: schmalere Verläufe als zwei Punktabstände ergeben harte Kanten
+      const rubber = Math.exp(-dl * dl / 7) * (0.24 + Math.min(0.16, braking)), groove = Math.exp(-Math.pow((dl - 0.9) / 0.8, 2)) * 0.05;
       const macro = rich ? (vnoise(i * 0.021, d * 0.4) - 0.5) * 0.2 + (vnoise(i * 0.004 + 9, d * 0.1) - 0.5) * 0.22 : 0;
       const section = rich ? (hash(Math.floor(P[i].s / 180)) - 0.5) * 0.16 : 0;
       const v = 1.02 - rubber - groove + macro + section + smoothstep(rh - 1.6, rh, Math.abs(d)) * 0.16;

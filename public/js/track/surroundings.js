@@ -206,19 +206,21 @@ export function buildSurroundings(track, group, assets, gfx, terrainH, tod) {
       const rnd = randomSeed(391);
       g.clearRect(0, 0, 128, 128);
       for (let i = 0; i < 65; i++) {
-        const x = rnd() * 128;
-        g.strokeStyle = ['#788356', '#92915d', '#5b7046'][i % 3]; g.lineWidth = 1 + rnd() * 2;
-        g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + rnd() * 18 - 9, 70, x + rnd() * 30 - 15, 8 + rnd() * 74); g.stroke();
+        const x = 12 + rnd() * 104, mid = Math.sin((x - 12) / 104 * Math.PI);   // zum Rand hin kürzer, sonst wirkt es wie ein Streifen
+        g.strokeStyle = ['#7f9a4a', '#98a158', '#688a3c'][i % 3]; g.lineWidth = 1.5 + rnd() * 2;
+        g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + rnd() * 18 - 9, 100, x + rnd() * 24 - 12, 120 - mid * (30 + rnd() * 80)); g.stroke();
       }
     });
     const planes = [0, Math.PI / 2].map(a => { const g = new THREE.PlaneGeometry(2.5, 1); g.translate(0, 0.5, 0); g.rotateY(a); return g; });
     const geo = mergeGeometries(planes); planes.forEach(g => g.dispose());
+    // Licht wie auf dem Boden daneben, sonst stehen die Büschel als dunkle Flecken im Gras
+    for (let i = 0, n = geo.attributes.normal; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
     const mat = new THREE.MeshLambertMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide });
     const mesh = new THREE.InstancedMesh(geo, mat, plan.grass.length);
     plan.grass.forEach((t, i) => {
       pos.set(t.x, terrainH(t.x, t.z).y - 0.03, t.z); scl.set(1, t.size, 1);
       mesh.setMatrixAt(i, M.compose(pos, q.setFromAxisAngle(up, t.turn), scl));
-      mesh.setColorAt(i, tint.setHSL(0.18, 0.18, 0.48 + t.tone * 0.12));
+      mesh.setColorAt(i, tint.setHSL(0.2, 0.2, 0.82 + t.tone * 0.14));
     });
     mesh.computeBoundingSphere(); mesh.name = 'hohes-gras'; group.add(mesh);
   }

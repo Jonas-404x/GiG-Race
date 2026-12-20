@@ -5,7 +5,14 @@
   "front": -1,
   "title": "Ferrari 296 GT3",
   "author": "MattDoesBlender",
-  "url": "https://sketchfab.com/3d-models/ferrari-296-gt3-e6760847bb2d4b579d43cf916f348526"
+  "url": "https://sketchfab.com/3d-models/ferrari-296-gt3-e6760847bb2d4b579d43cf916f348526",
+  "yaw": -37.2,
+  "livery": "\\|mat_220$",
+  "steer": [
+   0.36,
+   0.76,
+   0.32
+  ]
  },
  "huracan": {
   "file": "lamborghini.*gt3",
@@ -13,7 +20,20 @@
   "front": -1,
   "title": "Lamborghini Huracan GT3 EVO",
   "author": "sohyalebret",
-  "url": "https://sketchfab.com/3d-models/lamborghini-huracan-gt3-evo-6d03247f40e3498fb0742d62db723b7c"
+  "url": "https://sketchfab.com/3d-models/lamborghini-huracan-gt3-evo-6d03247f40e3498fb0742d62db723b7c",
+  "paint": "EXT_Paint$",
+  "drop": "shadow|ground|blur|k_?Glow|\\|Glow|God_Tape|Driver_Details|Light_Stripes_D",
+  "roles": {
+   "rim": "EXT_Rim$",
+   "tyre": "EXT_Tyres",
+   "disc": "DiscBrake",
+   "accent": "EXT_Decals"
+  },
+  "steer": [
+   0.36,
+   0.72,
+   0.2
+  ]
  },
  "porsche992": {
   "file": "porsche.*gt3",
@@ -21,7 +41,13 @@
   "front": -1,
   "title": "2024 Porsche 992 GT3 R",
   "author": "Tyler_Dave",
-  "url": "https://sketchfab.com/3d-models/2024-porsche-992-gt3-r-b76c9b2ae2d548c3869426eac4ab8a19"
+  "url": "https://sketchfab.com/3d-models/2024-porsche-992-gt3-r-b76c9b2ae2d548c3869426eac4ab8a19",
+  "livery": "EXT_Carpaint",
+  "steer": [
+   0.36,
+   0.75,
+   0.12
+  ]
  },
  "m4gt3": {
   "file": "bmw.*m4.*gt3",
@@ -29,15 +55,33 @@
   "front": -1,
   "title": "BMW M4 GT3",
   "author": "sohyalebret",
-  "url": "https://sketchfab.com/3d-models/bmw-m4-gt3-cb6ce32d23e549a289dcc264008abcda"
+  "url": "https://sketchfab.com/3d-models/bmw-m4-gt3-cb6ce32d23e549a289dcc264008abcda",
+  "paint": "car_chassis",
+  "drop": "shadow|ground|blur",
+  "roles": {
+   "rim": "EXT_Rim_BAse",
+   "tyre": "TYRE",
+   "disc": "M4GT4_DISC"
+  },
+  "steer": [
+   0.36,
+   0.79,
+   -0.02
+  ]
  },
  "amg": {
   "file": "mercedes.*gt3",
   "length": 4.75,
-  "front": -1,
+  "front": 1,
   "title": "2020 Mercedes-AMG GT3 Evo (C190)",
   "author": "supercarmodels",
-  "url": "https://sketchfab.com/3d-models/2020-mercedes-amg-gt3-evo-146766480dc348dbb95ec03c1bf33d0d"
+  "url": "https://sketchfab.com/3d-models/2020-mercedes-amg-gt3-evo-146766480dc348dbb95ec03c1bf33d0d",
+  "livery": "_Livery",
+  "steer": [
+   0.36,
+   0.76,
+   -0.28
+  ]
  },
  "r8": {
   "file": "audi.*r8",
@@ -45,7 +89,13 @@
   "front": -1,
   "title": "2019_audi_r8_lms_gt3",
   "author": "tangwang920",
-  "url": "https://sketchfab.com/3d-models/2019-audi-r8-lms-gt3-b7741adaca2042c793ea99d894a5e24e"
+  "url": "https://sketchfab.com/3d-models/2019-audi-r8-lms-gt3-b7741adaca2042c793ea99d894a5e24e",
+  "livery": "Paint_Material",
+  "steer": [
+   0.36,
+   0.73,
+   0.18
+  ]
  },
  "mclaren720": {
   "file": "mclaren.*720",
@@ -53,14 +103,26 @@
   "front": -1,
   "title": "2019 McLaren 720S GT3",
   "author": "ddiaz-design",
-  "url": "https://sketchfab.com/3d-models/2019-mclaren-720s-gt3-d5600ac3eed54b808ad3c154ca2c8f69"
+  "url": "https://sketchfab.com/3d-models/2019-mclaren-720s-gt3-d5600ac3eed54b808ad3c154ca2c8f69",
+  "paint": "2019Paint_Material",
+  "steer": [
+   0.36,
+   0.71,
+   0.18
+  ]
  },
  "vantage": {
   "file": "aston.*vantage",
   "length": 4.65,
-  "front": -1,
+  "front": 1,
   "title": "Aston Martin Vantage GT3",
   "author": "DesignStudioPoland",
-  "url": "https://sketchfab.com/3d-models/aston-martin-vantage-gt3-fbd3494e950c40ecb536f1335296345d"
+  "url": "https://sketchfab.com/3d-models/aston-martin-vantage-gt3-fbd3494e950c40ecb536f1335296345d",
+  "livery": "_Livery",
+  "steer": [
+   0.36,
+   0.76,
+   -0.18
+  ]
  }
 }

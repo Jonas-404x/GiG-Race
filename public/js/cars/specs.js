@@ -28,7 +28,7 @@ const SPORT = [
   {
     id: 'lp770',
     name: 'Lamborghini Centenario LP 770-4',
-    short: 'CENTENARIO',
+    short: 'Centenario',
     category: 'Sportwagen',
     desc: 'V12-Mittelmotor mit Allrad und 770 PS. Kreischt bis 8.500 U/min und beißt sich aus jeder Kurve.',
     sound: { cyl: 12, type: 'v12', pitch: 1.0 },
@@ -108,31 +108,31 @@ function gt3(id, name, short, desc, sound, color, accent, p) {
 }
 const V8 = { idle: 1000, launch: 4200, shiftUp: 7250, limiter: 7500, brakeTorque: 105, curve: [[1000, 380], [2500, 590], [3500, 650], [5500, 655], [6800, 600], [7500, 530]] };
 const GT3 = [
-  gt3('ferrari296', 'Ferrari 296 GT3', '296 GT3', 'Mittelmotor mit V6-Biturbo. Sehr ausgewogen, verzeiht viel.', { cyl: 6, type: 'v6turbo', pitch: 1 }, '#c8102e', '#f5d000',
+  gt3('ferrari296', 'Ferrari 296 GT3', '296 GT3', 'Mittelmotor mit V6-Biturbo. Sehr ausgewogen, verzeiht viel.', { cyl: 6, type: 'v6turbo', pitch: 1 }, '#d3d2d0', '#c4141a',
     { mass: 1290, length: 4.65, width: 2.05, height: 1.17, weightFront: 0.45,
       engine: { idle: 1100, launch: 4200, shiftUp: 7750, limiter: 8000, brakeTorque: 90, curve: [[1000, 330], [2500, 560], [3500, 640], [6000, 650], [7200, 600], [8000, 520]] },
       gears: [3.08, 2.31, 1.84, 1.52, 1.29, 1.11], finalDrive: 3.25, rearGrip: 1.08, topSpeed: 82 }),
-  gt3('huracan', 'Lamborghini Huracán GT3 EVO', 'HURACÁN', 'V10-Saugmotor mit schreiendem Sound. Viel Traktion, aggressiv auf der Bremse.', { cyl: 10, type: 'v10', pitch: 1 }, '#7ac70c', '#111111',
+  gt3('huracan', 'Lamborghini Huracán GT3 EVO', 'Huracán GT3', 'V10-Saugmotor mit schreiendem Sound. Viel Traktion, aggressiv auf der Bremse.', { cyl: 10, type: 'v10', pitch: 1 }, '#3f7d20', '#111111',
     { mass: 1300, length: 4.55, width: 2.08, height: 1.16, weightFront: 0.42,
       engine: { idle: 1200, launch: 4800, shiftUp: 8350, limiter: 8600, brakeTorque: 100, curve: [[1000, 300], [3000, 470], [5000, 530], [6500, 560], [7800, 530], [8600, 470]] },
       gears: [3.15, 2.38, 1.90, 1.57, 1.33, 1.14], finalDrive: 3.12, susp: gt3Susp(170000, 155000, 55000, 34000) }),
-  gt3('porsche992', 'Porsche 911 GT3 R (992)', '911 GT3 R', 'Heckmotor-Boxer mit hoher Drehzahl. Brutale Traktion, das Heck will tanzen.', { cyl: 6, type: 'flat6', pitch: 1.12 }, '#e8e8e4', '#d01c1f',
+  gt3('porsche992', 'Porsche 911 GT3 R (992)', '911 GT3 R', 'Heckmotor-Boxer mit hoher Drehzahl. Brutale Traktion, das Heck will tanzen.', { cyl: 6, type: 'flat6', pitch: 1.12 }, '#d9a514', '#111111',
     { mass: 1280, length: 4.62, width: 2.04, height: 1.22, cgHeight: 0.43, weightFront: 0.4,
       engine: { idle: 1200, launch: 5000, shiftUp: 9150, limiter: 9400, brakeTorque: 95, curve: [[1000, 280], [3000, 420], [5000, 470], [6500, 500], [8500, 480], [9400, 430]] },
       gears: [3.3, 2.45, 1.95, 1.62, 1.38, 1.19], finalDrive: 3.05, susp: gt3Susp(160000, 165000, 60000, 30000), rearGrip: 1.12 }),
-  gt3('m4gt3', 'BMW M4 GT3', 'M4 GT3', 'Frontmotor mit Biturbo-Reihensechser. Lang, stabil, viel Drehmoment von unten.', { cyl: 6, type: 'i6turbo', pitch: 0.9 }, '#1c69d4', '#ffffff',
+  gt3('m4gt3', 'BMW M4 GT3', 'M4 GT3', 'Frontmotor mit Biturbo-Reihensechser. Lang, stabil, viel Drehmoment von unten.', { cyl: 6, type: 'i6turbo', pitch: 0.9 }, '#1a4fb0', '#ffffff',
     { mass: 1330, length: 5.02, width: 2.04, height: 1.30, cgHeight: 0.44, weightFront: 0.5,
       engine: { idle: 1000, launch: 4000, shiftUp: 7050, limiter: 7300, brakeTorque: 110, curve: [[1000, 380], [2200, 620], [3000, 680], [5500, 680], [6600, 610], [7300, 540]] },
       gears: [2.95, 2.20, 1.76, 1.46, 1.24, 1.07], finalDrive: 3.2, rearGrip: 1.04, topSpeed: 80 }),
-  gt3('amg', 'Mercedes-AMG GT3 Evo', 'AMG GT3', 'Großer V8 vorn, Fahrer fast auf der Hinterachse. Donnert und liegt satt.', { cyl: 8, type: 'v8turbo', pitch: 0.95 }, '#9aa0a6', '#00a19c',
+  gt3('amg', 'Mercedes-AMG GT3 Evo', 'AMG GT3', 'Großer V8 vorn, Fahrer fast auf der Hinterachse. Donnert und liegt satt.', { cyl: 8, type: 'v8turbo', pitch: 0.95 }, '#e0701c', '#111111',
     { mass: 1320, length: 4.75, width: 2.05, height: 1.24, cgHeight: 0.43, weightFront: 0.48, engine: V8, gears: [3.0, 2.25, 1.8, 1.49, 1.26, 1.09], finalDrive: 3.2 }),
-  gt3('r8', 'Audi R8 LMS GT3', 'R8 LMS', 'V10-Mittelmotor, präzise und berechenbar. Guter Allrounder für jede Strecke.', { cyl: 10, type: 'v10', pitch: 0.96 }, '#e8e8e4', '#e10600',
+  gt3('r8', 'Audi R8 LMS GT3', 'R8 LMS', 'V10-Mittelmotor, präzise und berechenbar. Guter Allrounder für jede Strecke.', { cyl: 10, type: 'v10', pitch: 0.96 }, '#d9dadc', '#c4141a',
     { mass: 1295, length: 4.60, width: 2.00, height: 1.17, weightFront: 0.43,
       engine: { idle: 1200, launch: 4800, shiftUp: 8300, limiter: 8550, brakeTorque: 100, curve: [[1000, 300], [3000, 475], [5000, 535], [6500, 560], [7800, 530], [8550, 470]] },
       gears: [3.12, 2.36, 1.89, 1.56, 1.32, 1.13], finalDrive: 3.14 }),
-  gt3('mclaren720', 'McLaren 720S GT3', '720S GT3', 'Leichter Biturbo-V8 mit Karbon-Chassis. Pfeilschnell in schnellen Kurven.', { cyl: 8, type: 'v8turbo', pitch: 1.1 }, '#ff5a00', '#1c69d4',
+  gt3('mclaren720', 'McLaren 720S GT3', '720S GT3', 'Leichter Biturbo-V8 mit Karbon-Chassis. Pfeilschnell in schnellen Kurven.', { cyl: 8, type: 'v8turbo', pitch: 1.1 }, '#ee7a12', '#1a4fb0',
     { mass: 1285, length: 4.66, width: 2.04, height: 1.20, cgHeight: 0.41, weightFront: 0.43, engine: V8, gears: [3.02, 2.28, 1.82, 1.5, 1.27, 1.1], finalDrive: 3.2, aero: { cdA: 1.1, clA: 3.35, balance: 0.42 } }),
-  gt3('vantage', 'Aston Martin Vantage GT3', 'VANTAGE', 'Frontmotor-V8 mit gutmütigem Heck. Stark beim Herausbeschleunigen.', { cyl: 8, type: 'v8turbo', pitch: 0.88 }, '#00843d', '#7ac70c',
+  gt3('vantage', 'Aston Martin Vantage GT3', 'Vantage GT3', 'Frontmotor-V8 mit gutmütigem Heck. Stark beim Herausbeschleunigen.', { cyl: 8, type: 'v8turbo', pitch: 0.88 }, '#1f9e8c', '#d9d02a',
     { mass: 1310, length: 4.65, width: 2.03, height: 1.24, cgHeight: 0.43, weightFront: 0.49, engine: V8, gears: [3.0, 2.24, 1.79, 1.48, 1.25, 1.08], finalDrive: 3.22 })
 ];
 

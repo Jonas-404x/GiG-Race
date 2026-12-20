@@ -1,9 +1,10 @@
-import { motorSpec } from "./motors.js";
+import { CARS } from "../cars/specs.js";
+import { motorSpec, Boost } from "./motors.js";
 /*
  * GiG-Race – Zündfolgensynthese und aufgenommene Reifengeräusche
  * Motor: Zylinderdruckstöße im Worklet, Auspufffaltung und Ansaugung.
  * Ersatzklang ohne Worklet: zwei Wellenformen, Sättigung und Formantfilter.
- * Höhenbremse gegen schrilles Klirren. Dazu Turbo, Schubknallen, Begrenzer, Reifen, Wind, Kerbs, Aufprall.
+ * Originaler Auspuffgraph aus GiG-Drift. Dazu Turbo, Schubknallen, Begrenzer, Reifen, Wind, Kerbs, Aufprall.
  */
 
 /**
@@ -82,12 +83,30 @@ export class AudioSystem {
       this.master = c.createGain();
       this.master.gain.value = 0.35;
       const comp = c.createDynamicsCompressor();
-      comp.threshold.value = -6; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.005; comp.release.value = 0.2;
-      // Höhenbremse und Summenlimiter für das gesamte Starterfeld.
-      const shelf = c.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 4000; shelf.gain.value = -7;
-      const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 5000; top.Q.value = 0.5;
-      const limit = c.createWaveShaper(); limit.curve = satCurve(1); limit.oversample = '2x';
-      this.master.connect(shelf).connect(top).connect(comp).connect(limit).connect(c.destination);
+      comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
+      // Höhenbremse: alles über ~4 kHz sanft absenken, über 9 kHz weg → nichts sticht in den Ohren
+      const shelf = c.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 5000; shelf.gain.value = -4;
+      const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 12500; top.Q.value = 0.5;
+      this.master.connect(shelf).connect(top).connect(comp).connect(this.veil = c.createGain()).connect(this.ceiling = c.createDynamicsCompressor()).connect(this.headroom = c.createGain()).connect(c.destination);
+      // Raum: kurzer, dumpfer Nachhall von Asphalt und Wänden
+      const ir = c.createBuffer(2, c.sampleRate * 0.8, c.sampleRate);
+      for (let k = 0; k < 2; k++) {
+        const b = ir.getChannelData(k);
+        let low = 0;
+        for (let i = 0; i < b.length; i++) {
+          const t = i / c.sampleRate;
+          low += ((Math.random() * 2 - 1) - low) * (0.5 * Math.exp(-t * 4) + 0.06);
+          b[i] = t < 0.011 + k * 0.004 ? 0 : low * Math.exp(-t * 8);
+        }
+      }
+      this.room = c.createConvolver(); this.room.buffer = ir;
+      const wet = c.createGain(); wet.gain.value = 0.55;
+      this.room.connect(wet).connect(shelf);
+      this.master.connect(this.room);
+      // Zusätzliches Headroom für das Starterfeld; Begrenzung ausschließlich im Graph.
+      this.ceiling.threshold.value = -6; this.ceiling.knee.value = 0;
+      this.ceiling.ratio.value = 20; this.ceiling.attack.value = 0;
+      this.ceiling.release.value = 0.1; this.headroom.gain.value = 0.8;
       const load = async (file) => {
         const r = await fetch(new URL("../../audio/" + file, import.meta.url));
         if (!r.ok) throw new Error(file);
@@ -139,7 +158,9 @@ export class AudioSystem {
 
   createCarSound(spec, opts = {}) {
     if (!this._ctx) return null;
-    const cs = new CarSound(this, spec, opts);
+    // Race übergibt das originale sound-Objekt statt der Fahrzeug-ID.
+    const car = CARS.find(car => car.sound === spec);
+    const cs = new CarSound(this, car ? { ...spec, id: car.id } : spec, opts);
     this.cars.add(cs);
     this.rebalance();
     return cs;
@@ -182,7 +203,9 @@ export class AudioSystem {
 export class CarSound {
   constructor(sys, spec = {}, opts = {}) {
     this.sys = sys; this.c = sys.ctx;
+    const model = motorSpec(spec);
     this.spec = { ...spec, pitch: Number.isFinite(spec.pitch) ? Math.max(.5, Math.min(1.5, spec.pitch)) : 1 };
+    if (['m3', 'r34', 'lp770'].includes(spec.id)) this.spec.pitch = model.pitch;
     this.volume = opts.volume ?? 1; this.panValue = opts.pan ?? 0;
     this.local = this.volume > 0;
     this.mix = { ...sys.mix }; this.state = {}; this.scale = 1;
@@ -245,11 +268,12 @@ export class CarSound {
       if (st.rpm > previous * 1.03) this.blip = .11;
       else this.gap = .075;
     }
+    const shift = !!st.shift && !this.state.shift;
     this.state = { ...st };
     if (!this.voice) return;
     const cut = this.gap > 0 ? .08 : 1;
     const thr = Math.max(st.throttle ?? 0, this.blip > 0 ? .7 : 0) * cut;
-    this.voice.update({ ...st, lock, burn, shift: false, cut: this.gap > 0 ? 1 : 0, rpm: (st.rpm ?? 1000) * this.scale,
+    this.voice.update({ ...st, lock, burn, shift, cut: this.gap > 0 ? 1 : 0, rpm: (st.rpm ?? 1000) * this.scale,
       throttle: thr, load: Math.max(st.load ?? thr, this.blip > 0 ? .65 : 0) * cut }, dt);
   }
   setVolume(v) {
@@ -283,7 +307,8 @@ class Voice {
     const c = sys.ctx;
     this.c = c;
     this.spec = { cyl: 6, type: 'v6turbo', pitch: 1, ...spec };
-    this.ch = CHARACTER[this.spec.type] || CHARACTER.v6turbo;
+    this.ch = this.spec.id === 'amg' ? { ...CHARACTER.v8turbo, turbo: 0 }
+      : CHARACTER[this.spec.type] || CHARACTER.v6turbo;
     this.nodes = [];
     const keep = (n) => { this.nodes.push(n); return n; };
 
@@ -305,7 +330,7 @@ class Voice {
       } catch { this.M = null; sys.worklet = false; }
     }
     if (this.M) {
-      this.boost = { v: 0 };
+      this.boost = new Boost();
       const M = this.M, biq = (type, f, gain = 0, Q = 0.7) => { const b = keep(c.createBiquadFilter()); b.type = type; b.frequency.value = f; b.gain.value = gain; b.Q.value = Q; return b; };
       const ir = sys.exhaust(M);
       let x = this.motor;
@@ -438,15 +463,18 @@ class Voice {
 
   /** Motor aus dem Worklet */
   power(st, dt, rpm, thr, load) {
-    const M = this.M, r = Math.max(0, (rpm - M.idle) / (M.max - M.idle));
-    this.boost.v += (thr * Math.min(1, r * 2) - this.boost.v) * (1 - Math.exp(-dt * 3));
-    const lift = this.prevThrottle > .6 && thr < .2;
-    this.motor.port.postMessage({ rpm: rpm * this.spec.pitch,
-      thr, load, boost: this.boost.v, cut: st.cut ?? 0, lim: st.limiter ? 1 : 0,
-      run: st.off ? 0 : 1, inside: 0, speed: Math.abs(st.speed || 0), reverse: 0,
-      idle: st.idleRpm, max: st.maxRpm,
-      bov: lift ? this.boost.v * .3 : 0,
-      pop: lift && r > .5 && Math.random() < .18 ? 1 : 0 });
+    const M = this.M, r = (rpm - M.idle) / (M.max - M.idle), bov = M.turbo ? this.boost.step(dt, rpm, thr, M, st.shift) : 0;
+    /* Schubknallen: nur wenn der Auspuff heiß ist, also nach längerem Vollgas bei hoher Drehzahl, und auch dann nicht jedes Mal.
+       Dazwischen blubbert nur der Motor selbst. */
+    let pop = 0;
+    this.heat = Math.max(0, Math.min(1, (this.heat || 0) + dt * (thr > 0.7 && r > 0.45 ? 0.5 : -0.22)));
+    const hot = this.heat * this.heat * Math.min(1, M.pops);
+    if (st.shift && r > 0.6 && Math.random() < 0.3 * hot) pop = 1;
+    if (this.prevThrottle > 0.5 && thr < 0.2 && r > 0.5 && Math.random() < 0.55 * hot) pop += 1 + Math.round(Math.random() * 2);
+    if (thr < 0.08 && r > 0.45 && Math.random() < dt * 0.45 * hot) pop += 1;
+    this.motor.port.postMessage({ rpm: ['m3', 'r34', 'lp770'].includes(this.spec.id) ? rpm : rpm * this.spec.pitch, thr, load, cut: st.cut ?? 0, idle: st.idleRpm, max: st.maxRpm, boost: this.boost.v, lim: st.limiter ? 1 : 0, run: st.off ? 0 : 1, inside: st.inside ? 1 : 0, speed: Math.abs(st.speed ?? 0), reverse: st.reverse ? 1 : 0, bov, pop });
+    this.set(this.drive.gain, (M.drive * (0.85 + 0.3 * load)) / DRIVE, 0.05);
+    this.set(this.wall.frequency, st.inside ? 2600 : 20000, 0.08);
   }
 
   /** Reifen und Bremsen. Gummi greift schnell und lässt langsamer los, deshalb zwei Zeiten */

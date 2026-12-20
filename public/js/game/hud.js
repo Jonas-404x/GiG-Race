@@ -24,34 +24,33 @@ const el = (tag, cls, parent, html) => {
 export class PlayerHud {
   constructor(root, opts = {}) {
     this.root = el('div', 'hud-player', root);
-    this.color = opts.color || '#e10600';
+    this.color = opts.color || '#f0723a';
     // oben: Position + Runde
     const top = el('div', 'hud-top', this.root);
     this.posEl = el('div', 'hud-pos', top, '<b>1</b><span>/1</span>');
     const lapBox = el('div', 'hud-lap', top);
-    this.lapEl = el('div', 'hud-lapnum', lapBox, 'RUNDE 1/5');
+    this.lapEl = el('div', 'hud-lapnum', lapBox, 'Runde 1/5');
     this.timeEl = el('div', 'hud-laptime', lapBox, '0:00.000');
-    this.lastEl = el('div', 'hud-lapsmall', lapBox, 'LETZTE --:--.---');
-    this.bestEl = el('div', 'hud-lapsmall', lapBox, 'BESTE --:--.---');
+    this.lastEl = el('div', 'hud-lapsmall', lapBox, 'Letzte --:--.---');
+    this.bestEl = el('div', 'hud-lapsmall', lapBox, 'Beste --:--.---');
     // unten rechts: Tacho
     const dash = el('div', 'hud-dash', this.root);
-    this.shiftLights = el('div', 'hud-shift', dash);
-    this.lights = [];
-    for (let i = 0; i < 10; i++) this.lights.push(el('i', '', this.shiftLights));
-    const row = el('div', 'hud-dashrow', dash);
-    this.gearEl = el('div', 'hud-gear', row, 'N');
-    const spd = el('div', 'hud-speedbox', row);
-    this.speedEl = el('div', 'hud-speed', spd, '0');
-    this.unitEl = el('div', 'hud-unit', spd, 'KM/H');
-    this.rpmBar = el('div', 'hud-rpm', dash);
-    this.rpmFill = el('div', 'hud-rpmfill', this.rpmBar);
+    // Drehzahl als Bogen über 270°, Ganganzeige und Tempo in der Mitte
+    dash.insertAdjacentHTML('beforeend', `<svg class="hud-arc" viewBox="0 0 236 236"><circle class="bg" cx="118" cy="118" r="104" pathLength="360" stroke-dasharray="270 360"/><circle class="red" cx="118" cy="118" r="104" pathLength="360"/><circle class="rpm" cx="118" cy="118" r="104" pathLength="360" stroke-dasharray="0 360"/></svg>`);
+    this.dash = dash;
+    this.redArc = dash.querySelector('.red'); this.rpmArc = dash.querySelector('.rpm');
+    this.gearEl = el('div', 'hud-gear', dash, 'N');
+    this.speedEl = el('div', 'hud-speed', dash, '0');
+    this.unitEl = el('div', 'hud-unit', dash, 'km/h');
+    const ped = el('div', 'hud-pedals', dash);
+    this.brakeEl = el('i', '', ped); this.gasEl = el('i', '', ped);
     const flags = el('div', 'hud-flags', dash);
     this.tcEl = el('span', 'hud-flag', flags, 'TC');
     this.absEl = el('span', 'hud-flag', flags, 'ABS');
     this.escEl = el('span', 'hud-flag', flags, 'ESC');
-    this.brkEl = el('span', 'hud-flag brk', flags, 'BREMSEN');
-    this.limEl = el('span', 'hud-flag lim', flags, 'PIT');
-    this.wearEl = el('span', 'hud-flag wear', flags, 'REIFEN 100%');
+    this.brkEl = el('span', 'hud-flag brk', flags, 'Bremsen');
+    this.limEl = el('span', 'hud-flag lim', flags, 'Box');
+    this.wearEl = el('span', 'hud-flag wear', flags, 'Reifen 100 %');
     // Mitte: Meldungen
     this.msgEl = el('div', 'hud-msg', this.root);
     this.subEl = el('div', 'hud-sub', this.root);
@@ -77,26 +76,27 @@ export class PlayerHud {
     // d: { pos, total, lap, laps, mode, lapTime, last, best, speed, gear, rpm, maxRpm, shiftRpm, tc, abs, pit, wear, delta, timeLeft }
     this.set('pos', this.posEl, `<b>${d.pos}</b><span>/${d.total}</span>`, true);
     const lapTxt = d.mode === 'time'
-      ? (d.timeLeft > 0 ? `ZEIT ${fmtTime(d.timeLeft, false)} · RUNDE ${d.lap}` : `LETZTE RUNDE · ${d.lap}`)
-      : `RUNDE ${Math.min(d.lap, d.laps)}/${d.laps}`;
+      ? (d.timeLeft > 0 ? `Noch ${fmtTime(d.timeLeft, false)}, Runde ${d.lap}` : `Letzte Runde (${d.lap})`)
+      : `Runde ${Math.min(d.lap, d.laps)}/${d.laps}`;
     this.set('lap', this.lapEl, lapTxt);
     this.set('time', this.timeEl, fmtTime(d.lapTime));
-    this.set('lastl', this.lastEl, 'LETZTE ' + fmtTime(d.last));
-    this.set('best', this.bestEl, 'BESTE ' + fmtTime(d.best));
+    this.set('lastl', this.lastEl, 'Letzte ' + fmtTime(d.last));
+    this.set('best', this.bestEl, 'Beste ' + fmtTime(d.best));
     const mph = d.units === 'mph';
-    this.set('unit', this.unitEl, mph ? 'MPH' : 'KM/H');
+    this.set('unit', this.unitEl, mph ? 'mph' : 'km/h');
     this.set('spd', this.speedEl, String(Math.round(Math.abs(d.speed) * (mph ? 2.23694 : 3.6))));
     this.set('gear', this.gearEl, d.gear === -1 ? 'R' : d.gear === 0 ? 'N' : String(d.gear));
     const r = Math.max(0, Math.min(1, d.rpm / d.maxRpm));
     const rr = Math.round(r * 200) / 200;
-    if (this.last.rpm !== rr) { this.rpmFill.style.transform = `scaleX(${rr})`; this.last.rpm = rr; }
-    // Schaltlichter
-    const lit = Math.max(0, Math.min(10, Math.round((d.rpm - d.shiftRpm * 0.78) / (d.shiftRpm * 0.22) * 10)));
-    const flash = d.rpm >= d.shiftRpm * 0.995 && (performance.now() % 160 < 80);
-    const key = lit + (flash ? 'f' : '');
-    if (this.last.lit !== key) {
-      this.lights.forEach((l, i) => { l.className = flash ? 'flash' : i < lit ? (i < 4 ? 'g' : i < 7 ? 'y' : 'r') : ''; });
-      this.last.lit = key;
+    if (this.last.rpm !== rr) { this.rpmArc.setAttribute('stroke-dasharray', `${(rr * 270).toFixed(1)} 360`); this.last.rpm = rr; }
+    const red = Math.round(Math.min(1, d.shiftRpm / d.maxRpm) * 270);
+    if (this.last.red !== red) { this.redArc.setAttribute('stroke-dasharray', `0 ${red} ${270 - red} 360`); this.last.red = red; }
+    // Schaltpunkt: Bogen färbt sich, am Begrenzer blinkt er
+    const near = d.rpm >= d.shiftRpm * 0.93, flash = d.rpm >= d.shiftRpm * 0.995 && performance.now() % 160 < 80;
+    this.dash.classList.toggle('shift', near); this.dash.classList.toggle('flash', flash);
+    for (const [k, e, v] of [['gas', this.gasEl, d.throttle], ['brk', this.brakeEl, d.brake]]) {
+      const q = Math.round((v || 0) * 20) / 20;
+      if (this.last[k] !== q) { e.style.setProperty('--v', q); this.last[k] = q; }
     }
     this.tcEl.classList.toggle('on', !!d.tc);
     this.absEl.classList.toggle('on', !!d.abs);
@@ -104,7 +104,7 @@ export class PlayerHud {
     this.brkEl.classList.toggle('on', !!d.brakeWarn);
     this.limEl.classList.toggle('on', !!d.pit);
     const wear = Math.round((1 - d.wear) * 100);
-    this.set('wear', this.wearEl, 'REIFEN ' + wear + '%');
+    this.set('wear', this.wearEl, 'Reifen ' + wear + ' %');
     this.wearEl.classList.toggle('bad', wear < 45);
     if (d.delta !== null && d.delta !== undefined && Number.isFinite(d.delta)) {
       this.set('delta', this.deltaEl, fmtDelta(d.delta));
@@ -150,7 +150,7 @@ export class SharedHud {
     path(); bg.strokeStyle = 'rgba(255,255,255,0.9)'; bg.lineWidth = 3.2; bg.stroke();
     // Start/Ziel
     const s0 = t.p[0];
-    bg.strokeStyle = '#e10600'; bg.lineWidth = 3;
+    bg.strokeStyle = '#f0723a'; bg.lineWidth = 3;
     bg.beginPath(); bg.moveTo(X(s0.x - s0.rx * 9), Z(s0.z - s0.rz * 9)); bg.lineTo(X(s0.x + s0.rx * 9), Z(s0.z + s0.rz * 9)); bg.stroke();
     this.base = base;
     this.X = X; this.Z = Z;

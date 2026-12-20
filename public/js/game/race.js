@@ -305,7 +305,7 @@ export class Race {
         this.world.setStartLights(0);
         audio.playUi('go');
         for (const c of this.cars) if (c.vehicle) { c.vehicle.gear = 1; c.lapStart = 0; }
-        for (const c of this.locals) c.hud.message('GO!', 1200, 'go');
+        for (const c of this.locals) c.hud.message('Los!', 1200, 'go');
       }
     }
     const racing = this.phase === 'race' || this.phase === 'done';
@@ -483,7 +483,7 @@ export class Race {
       if (Math.abs(ds) < 3.2 && Math.abs(v.trackD - box.d) < 2.6 && Math.abs(v.speed) < 0.8 && !c.serviced) {
         c.service = 4.5 + v.tireWear * 2;
         c.serviceTotal = c.service;
-        if (c.hud) c.hud.message('BOXENSTOPP', 1500);
+        if (c.hud) c.hud.message('Boxenstopp', 1500);
       }
     }
     if (c.service > 0) {
@@ -492,7 +492,7 @@ export class Race {
       if (c.service <= 0) {
         v.tireWear = 0; c.pitStops++; c.serviced = true;
         if (c.bot) { c.bot.pitPhase = 3; }
-        if (c.hud) { c.hud.sub(''); c.hud.message('Neue Reifen – los!', 1500, 'go'); }
+        if (c.hud) { c.hud.sub(''); c.hud.message('Neue Reifen!', 1500, 'go'); }
       }
     }
     if (!c.inPit) c.serviced = false;
@@ -560,14 +560,14 @@ export class Race {
       c.finished = true; c.finishTime = rt;
       if (this.settings.mandatoryPit && c.pitStops === 0) { c.finishTime += 30000; c.penalty = 30000; }
       this.onAnyFinish(c);
-      if (c.hud) { c.hud.message(this.positionOf(c) === 1 ? 'SIEG!' : 'ZIEL – P' + this.positionOf(c), 4000, 'finish'); audio.playUi('finish'); }
+      if (c.hud) { c.hud.message(this.positionOf(c) === 1 ? 'Sieg!' : 'Platz ' + this.positionOf(c), 4000, 'finish'); audio.playUi('finish'); }
       if (this.online && c.vehicle) this.net.send({ t: 'fin', eid: c.eid, time: c.finishTime, laps: c.lapsDone, best: c.bestLap });
       // Auslaufrunde von der KI fahren lassen
       if (!c.bot) c.bot = new BotDriver(c, this.track, 0.5);
     } else if (c.hud) {
       const lapsLeft = mode === 'laps' ? this.settings.laps - c.lapsDone : null;
-      c.hud.message((isBest ? 'BESTE RUNDE ' : 'RUNDE ') + fmtTime(lapTime), 2200, isBest ? 'best' : '');
-      if (lapsLeft === 1 || (mode === 'time' && rt >= this.settings.minutes * 60000)) setTimeout(() => c.hud && c.hud.message('LETZTE RUNDE', 2000), 2300);
+      c.hud.message((isBest ? 'Beste Runde ' : 'Runde ') + fmtTime(lapTime), 2200, isBest ? 'best' : '');
+      if (lapsLeft === 1 || (mode === 'time' && rt >= this.settings.minutes * 60000)) setTimeout(() => c.hud && c.hud.message('Letzte Runde', 2000), 2300);
       audio.playUi('lap');
     }
   }
@@ -617,7 +617,7 @@ export class Race {
     v.tireWear = Math.min(1, v.tireWear);
     if (c.bot) { c.bot.offTrackT = 0; c.bot.stuckT = 0; c.bot.reverseT = 0; }
     c.prevS = v.trackS = tr.wrapS(s);
-    if (c.hud && manual) c.hud.message('ZURÜCKGESETZT', 900);
+    if (c.hud && manual) c.hud.message('Zurückgesetzt', 900);
   }
 
   /* ---------------------------------------------------------------- Rendern */
@@ -670,6 +670,7 @@ export class Race {
           last: c.lastLap, best: c.bestLap, speed: v.speed, gear: v.gear, rpm: v.rpm,
           maxRpm: v.spec.phys.engine.limiter, shiftRpm: v.spec.phys.engine.shiftUp,
           tc: v.tcActive, abs: v.absActive, pit: v.pitLimiter, wear: v.tireWear, delta,
+          throttle: v.input.throttle, brake: v.input.brake,
           esc: v.escActive, brakeWarn: c.brakeWarn, units: this.prefs.view.units
         });
       }
@@ -680,7 +681,7 @@ export class Race {
       this.boardT = 0.25;
       const leader = order[0];
       this.shared.updateBoard(order, this.locals.map(c => c.eid), (c, i) => {
-        if (i === 0) return c.finished ? 'ZIEL' : 'R' + Math.max(1, c.lapsDone + 1);
+        if (i === 0) return c.finished ? 'Ziel' : 'R' + Math.max(1, c.lapsDone + 1);
         if (c.finished) return fmtTime(c.finishTime - (leader.finishTime || 0)).replace(/^0:/, '+');
         const lapDiff = Math.floor((leader.progress - c.progress) / this.track.length);
         if (lapDiff >= 1) return '+' + lapDiff + ' R';
@@ -693,7 +694,7 @@ export class Race {
     // Countdown-Anzeige
     if (this.phase === 'pre' || this.phase === 'countdown') {
       const secs = Math.ceil(-rt / 1000);
-      for (const c of this.locals) c.hud.sub(secs > 5 ? 'Gleich geht es los …' : secs > 0 ? 'Startampel beachten' : '');
+      for (const c of this.locals) c.hud.sub(secs > 5 ? 'Gleich geht es los' : secs > 0 ? 'Startampel beachten' : '');
     }
 
     // Szene rendern (pro Ansicht)

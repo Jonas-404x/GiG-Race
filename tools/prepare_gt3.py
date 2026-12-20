@@ -1,6 +1,6 @@
 """Bereitet ein von Sketchfab geladenes Rennauto (GLB) fürs Spiel auf. Räder und Reifen werden an der Form erkannt.
 Aufruf: blender -b --factory-startup --python-exit-code 1 --python tools/prepare_gt3.py -- <id> <quelle.glb> public/models
-Einstellungen je Auto in tools/cars.json: length (m), front (+1/-1: Nase im Modell), drop/paint/glass/tail/head/caliper (Muster auf Objekt|Material).
+Einstellungen je Auto in tools/cars.json: length (m), front (+1/-1: Nase im Modell), drop/paint/livery/glass/tail/head/caliper und roles (Muster auf Objekt|Material), yaw (Grad, falls schräg).
 Ergebnis: <id>.glb, <id>_low.glb, <id>_far.glb, <id>.json und tools/preview/<id>.png zur Kontrolle."""
 import bpy, bmesh, json, math, os, re, sys
 import numpy as np
@@ -14,10 +14,15 @@ bpy.ops.import_scene.gltf(filepath=src)
 sc = bpy.context.scene
 rx = lambda k, d=None: re.compile(cfg.get(k, d), re.I) if cfg.get(k, d) else None
 tag = lambda o, m: o.name + "|" + (m.name if m else "-")
-objs = [o for o in sc.objects if o.type == "MESH"]
+objs = [o for o in sc.objects if o.type == "MESH" and not o.name.startswith("Icosphere")]   # Knochensymbol des Blender-Imports
+if cfg.get("yaw"):                               # Modell steht schräg: erst gerade rücken (Grad um die Hochachse)
+    bpy.context.view_layer.update()
+    for o in [o for o in sc.objects if not o.parent]:
+        o.matrix_world = Matrix.Rotation(math.radians(cfg["yaw"]), 4, "Z") @ o.matrix_world
+    bpy.context.view_layer.update()
 
 # ---------- Lage: Nase nach -Y (glTF +Z), links = +X, Boden z = 0, Länge in Metern
-pts = np.array([o.matrix_world @ Vector(c) for o in objs for c in o.bound_box])
+pts = np.array([o.matrix_world @ v.co for o in objs for v in (o.data.vertices if cfg.get("yaw") else ())] or [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box])
 lo, hi = pts.min(0), pts.max(0)
 ax = 0 if hi[0] - lo[0] > hi[1] - lo[1] else 1
 k = cfg.get("length", 4.6) / (hi[ax] - lo[ax])
@@ -86,6 +91,7 @@ print("RÄDER", json.dumps(hub))
 glassR = rx("glass", r"glass|window|windscreen|windshield|vidro|vetro|verre")
 paintR, tailR, headR, calR = rx("paint"), rx("tail", r"tail_?li|rear_?li|brake_?li|stop_?li|red_?glass"), rx("head", r"head_?li(ght)?_?(bulb|led|emis)"), rx("caliper", r"calip")
 opaque = rx("opaque")
+liveryR, extra = rx("livery"), {k: re.compile(v, re.I) for k, v in cfg.get("roles", {}).items()}
 roles = {}
 def bsdf(m):
     return next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if m and m.node_tree else None
@@ -102,6 +108,9 @@ for m in bpy.data.materials:
 def role(o, m):
     n = tag(o, m)
     if paintR and paintR.search(n): return "paint"
+    if liveryR and liveryR.search(n): return "livery"          # Teamlackierung: behält ihre Textur, im Spiel umfärbbar
+    for name, r in extra.items():
+        if r.search(n): return name
     if tailR.search(n): return "tail"
     if headR.search(n): return "head"
     if m and not (opaque and opaque.search(n)) and (roles.get(m.name) == "glass" or glassR.search(m.name)): return "glass"
@@ -111,6 +120,9 @@ def use(o, m):
     r = role(o, m)
     if r == "tail" and m and bsdf(m) and bsdf(m).inputs["Base Color"].links:   # Textur behalten
         r = None
+    if r == "livery":
+        made.setdefault(r, m).name = "livery"
+        return made[r]
     if r:
         return made.get(r) or made.setdefault(r, bpy.data.materials.new(r))
     if m and not m.name.startswith("k_"):
@@ -204,9 +216,11 @@ def shrink(px):
                 q[:, :3] = b[:, :3] if img.channels >= 3 else b[:, :1]; buf = q.ravel()
             n.pixels.foreach_set(buf); n.file_format = "PNG"; n.update(); n.pack(); n["neu"] = 1
             img.user_remap(n); bpy.data.images.remove(img)
+    big = {n.image for m in bpy.data.materials if m.name.startswith("livery") and m.node_tree for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
     for img in bpy.data.images:
-        if img.size[0] and max(img.size) > px:
-            f = px / max(img.size); img.scale(max(1, int(img.size[0] * f)), max(1, int(img.size[1] * f)))
+        lim = px if img in big or px <= 256 else px // 2       # nur die Lackierung braucht volle Schärfe
+        if img.size[0] and max(img.size) > lim:
+            f = lim / max(img.size); img.scale(max(1, int(img.size[0] * f)), max(1, int(img.size[1] * f)))
 def export(name, q):
     bpy.ops.object.select_all(action="DESELECT")
     for o in final.values(): o.select_set(True)

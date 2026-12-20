@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>GiG-Race – Online-Rennspiel</title>
+  <title>GiG-Race – GT3-Rennen im Browser</title>
   <meta name="description" content="GiG-Race – GT3-Rennen im Browser. Allein gegen KI, im Splitscreen oder online mit Freunden per Einladungslink.">
-  <meta name="theme-color" content="#0b0d10">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23e10600'/%3E%3Cpath d='M14 40l10-16h26l-4 6H28l-2 4h16l-4 6z' fill='white'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/css/style.css">
+  <meta name="theme-color" content="#17100c">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23f0723a'/%3E%3Cpath d='M14 40l10-16h26l-4 6H28l-2 4h16l-4 6z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/ui.css">
   <script type="importmap">
     { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
   </script>
@@ -18,168 +18,158 @@
 
   <!-- ============================ Hauptmenü -->
   <section class="screen" id="scr-menu">
-    <div class="menu-left">
-      <div class="logo"><span class="logo-io">GiG</span><span class="logo-dot">-</span><span class="logo-gt">Race</span></div>
-      <p class="tagline">GT-Rennen im Browser. Echte Fahrphysik, enge Strecken, Rad an Rad mit deinen Freunden.</p>
-      <nav class="menu-nav">
-        <button class="mbtn" data-go="single"><b>Einzelspieler</b><span>Gegen bis zu 11 KI-Fahrer</span></button>
-        <button class="mbtn" data-go="split"><b>Splitscreen</b><span>Zu zweit an einem PC</span></button>
-        <button class="mbtn" data-go="online"><b>Online</b><span>Lobby mit Einladungscode & Link</span></button>
-        <button class="mbtn small" data-go="settings"><b>Einstellungen</b><span>Grafik, Ton, Fahrhilfen, Steuerung</span></button>
+    <div class="menu">
+      <div class="logo"><span>GiG</span>-Race</div>
+      <nav aria-label="Hauptmenü">
+        <button type="button" class="cta menu-main" data-go="single"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 21V4M5.5 5c5-2.5 8 2.5 13 0v8.5c-5 2.5-8-2.5-13 0"/></svg><b>Rennen fahren</b></button>
+        <button type="button" data-go="split"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M3.5 12h17"/></svg><b>Splitscreen</b><span>2 Spieler, 1 PC</span></button>
+        <button type="button" data-go="online"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.4-3.5 2.8-5.3 6-5.3s5.6 1.8 6 5.3"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.800M17.800 14.300c1.900.8 3 2.400 3.200 4.700"/></svg><b>Online</b><span>Mit Freunden</span></button>
+        <button type="button" data-go="garage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20V9.5L12 4l8.5 5.500V20"/><path d="M7.500 20v-7h9v7M7.500 16.500h9"/></svg><b>Garage</b><span id="menu-car"></span></button>
+        <button type="button" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.500h8M17.500 7.500H20M4 16.500h2.500M12 16.500h8"/><circle cx="14.700" cy="7.500" r="2.600"/><circle cx="9.200" cy="16.500" r="2.600"/></svg><b>Einstellungen</b></button>
       </nav>
-    </div>
-    <div class="menu-foot">
-      <span>W A S D / Pfeiltasten · Gamepad · C Kamera · R Zurücksetzen · Esc Pause</span>
     </div>
   </section>
 
   <!-- ============================ Garage -->
   <section class="screen" id="scr-garage">
     <header class="bar">
-      <button class="back" data-back>‹ Zurück</button>
-      <h2 id="garage-title">Garage</h2>
-      <div class="bar-right"><button class="cta" id="garage-next">Weiter ›</button></div>
+      <button type="button" class="back" data-back aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+      <h1 id="garage-title">Garage</h1>
+      <div class="bar-right"><button type="button" class="cta" id="garage-next">Fertig</button></div>
     </header>
     <div class="garage">
-      <aside class="car-list" id="car-list"></aside>
-      <div class="garage-center">
-        <div class="car-head">
-          <div class="car-cat" id="car-cat">GT3</div>
-          <h1 id="car-name">–</h1>
-          <p id="car-desc"></p>
-        </div>
-        <div class="car-stats" id="car-stats"></div>
+      <div class="car-head">
+        <h2 id="car-name">–</h2>
+        <p id="car-desc"></p>
+        <dl class="car-stats" id="car-stats"></dl>
       </div>
       <aside class="paint">
-        <label class="field"><span>Fahrername</span><input id="g-name" maxlength="16" autocomplete="off"></label>
-        <div class="field"><span>Lackierung</span><div class="swatches" id="sw-color"></div>
-          <label class="custom"><input type="color" id="c-color"> Eigene Farbe</label></div>
-        <div class="field"><span>Akzentfarbe</span><div class="swatches" id="sw-accent"></div>
-          <label class="custom"><input type="color" id="c-accent"> Eigene Farbe</label></div>
-        <label class="field"><span>Startnummer</span><input id="g-number" type="number" min="0" max="999"></label>
-        <p class="hint" id="garage-hint">Ziehen zum Drehen des Autos.</p>
+        <div class="field"><span>Lack</span><div class="swatches" id="sw-color"></div></div>
+        <div class="field"><span>Akzent</span><div class="swatches" id="sw-accent"></div></div>
+        <div class="field-pair">
+          <label class="field"><span>Fahrername</span><input id="g-name" maxlength="16" autocomplete="off"></label>
+          <label class="field"><span>Nummer</span><input id="g-number" type="number" min="0" max="999"></label>
+        </div>
       </aside>
+      <div class="car-list" id="car-list"></div>
     </div>
   </section>
 
   <!-- ============================ Rennsetup -->
-  <section class="screen" id="scr-setup">
+  <section class="screen solid" id="scr-setup">
     <header class="bar">
-      <button class="back" data-back>‹ Zurück</button>
-      <h2>Rennen einrichten</h2>
-      <div class="bar-right"><button class="cta" id="setup-start">Rennen starten ›</button></div>
+      <button type="button" class="back" data-back aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+      <h1 id="setup-title">Rennen</h1>
+      <div class="bar-right"></div>
     </header>
     <div class="setup">
-      <div class="tracks" id="track-list"></div>
-      <div class="opts" id="setup-opts"></div>
+      <div class="stage">
+        <div class="stage-text"><h2 id="stage-name"></h2><p id="stage-desc"></p><dl class="facts" id="stage-facts"></dl></div>
+        <div class="stage-map" id="stage-map"></div>
+        <div class="tracks" id="track-list"></div>
+      </div>
+      <aside class="opts">
+        <div id="setup-cars"></div>
+        <div class="opts-scroll" id="setup-opts"></div>
+        <button type="button" class="cta wide" id="setup-start"><b>Rennen starten</b><span id="setup-time"></span></button>
+      </aside>
     </div>
   </section>
 
   <!-- ============================ Online -->
   <section class="screen" id="scr-online">
     <header class="bar">
-      <button class="back" data-back>‹ Zurück</button>
-      <h2>Online</h2>
+      <button type="button" class="back" data-back aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+      <h1>Online</h1>
       <div class="bar-right"></div>
     </header>
     <div class="online">
-      <div class="card">
-        <h3>Neue Lobby</h3>
-        <p>Erstelle eine Lobby und schicke deinen Freunden den Link oder den Code.</p>
-        <button class="cta wide" id="ol-create">Lobby erstellen</button>
-      </div>
-      <div class="card">
-        <h3>Beitreten</h3>
-        <p>Gib den 6-stelligen Einladungscode ein.</p>
-        <input id="ol-code" class="code-in" maxlength="6" placeholder="ABC123" autocomplete="off" spellcheck="false">
-        <button class="cta wide" id="ol-join">Beitreten</button>
-      </div>
-      <p class="ol-status" id="ol-status"></p>
+      <label for="ol-code">Einladungscode</label>
+      <input id="ol-code" class="code-in" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <p class="ol-status" id="ol-status" role="status"></p>
+      <div class="or">oder</div>
+      <button type="button" class="cta wide" id="ol-create">Eigene Lobby öffnen</button>
     </div>
   </section>
 
   <!-- ============================ Lobby -->
-  <section class="screen" id="scr-lobby">
+  <section class="screen solid" id="scr-lobby">
     <header class="bar">
-      <button class="back" id="lobby-leave">‹ Lobby verlassen</button>
-      <h2>Lobby</h2>
-      <div class="bar-right"><button class="cta" id="lobby-start">Rennen starten ›</button></div>
+      <button type="button" class="back" id="lobby-leave" aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+      <h1>Lobby</h1>
+      <div class="bar-right"><button type="button" class="cta" id="lobby-ready">Bereit</button><button type="button" class="cta" id="lobby-start">Rennen starten</button></div>
     </header>
     <div class="lobby">
       <div class="lobby-left">
-        <div class="invite card">
-          <span class="lbl">Einladungscode</span>
-          <div class="code" id="lobby-code">––––––</div>
-          <div class="invite-btns">
-            <button class="ghost" id="copy-link">Link kopieren</button>
-            <button class="ghost" id="copy-code">Code kopieren</button>
-          </div>
-          <input class="link" id="lobby-link" readonly>
+        <div class="invite">
+          <span>Einladungscode</span>
+          <button type="button" class="code" id="copy-code" title="Code kopieren"><b id="lobby-code">––––––</b></button>
+          <button type="button" class="soft" id="copy-link">Link kopieren</button>
+          <input class="link" id="lobby-link" readonly tabindex="-1" aria-hidden="true">
         </div>
-        <div class="card players">
-          <h3>Fahrer <small id="lobby-count"></small></h3>
-          <div id="lobby-players"></div>
-        </div>
-        <div class="card me">
-          <button class="ghost" id="lobby-car">Auto & Farbe wählen</button>
-          <button class="cta" id="lobby-ready">Bereit</button>
-        </div>
+        <h2>Fahrer <small id="lobby-count"></small></h2>
+        <div id="lobby-players"></div>
+        <button type="button" class="soft" id="lobby-car">Auto wechseln</button>
       </div>
-      <div class="lobby-right card">
-        <h3>Renneinstellungen <small id="lobby-hostnote"></small></h3>
+      <div class="lobby-right">
+        <h2>Rennen <small id="lobby-hostnote"></small></h2>
         <div id="lobby-opts"></div>
       </div>
     </div>
   </section>
 
   <!-- ============================ Einstellungen -->
-  <section class="screen" id="scr-settings">
+  <section class="screen solid" id="scr-settings">
     <header class="bar">
-      <button class="back" data-back>‹ Zurück</button>
-      <h2>Einstellungen</h2>
+      <button type="button" class="back" data-back aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+      <h1>Einstellungen</h1>
       <div class="bar-right"></div>
     </header>
     <div class="settings" id="settings-body"></div>
   </section>
 
   <!-- ============================ Pause -->
-  <section class="overlay" id="ov-pause">
-    <div class="ov-card">
-      <h2>Pause</h2>
-      <button class="cta wide" id="p-resume">Weiterfahren</button>
-      <button class="ghost wide" id="p-restart">Neustart</button>
-      <button class="ghost wide" id="p-settings">Einstellungen <span id="p-assist"></span></button>
-      <button class="ghost wide danger" id="p-quit">Rennen verlassen</button>
-      <p class="hint">Steuerung: W/S Gas/Bremse · A/D Lenken · Leertaste Handbremse · Q/E Schalten (manuell) · C Kamera · X Rückblick · R Zurücksetzen</p>
+  <section class="overlay side" id="ov-pause">
+    <div class="pause" role="dialog" aria-modal="true" aria-labelledby="pause-h">
+      <h1 id="pause-h">Pause</h1>
+      <button type="button" class="cta wide" id="p-resume">Weiterfahren</button>
+      <button type="button" class="plain" id="p-restart">Neu starten</button>
+      <button type="button" class="plain" id="p-settings">Einstellungen</button>
+      <button type="button" class="plain danger" id="p-quit">Rennen verlassen</button>
+      <dl class="keylist">
+        <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Gas, Bremse</dd></div>
+        <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Lenken</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>Kamera</dd></div>
+        <div><dt><kbd>X</kbd></dt><dd>Rückblick</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Zurück auf die Strecke</dd></div>
+        <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>Schalten (manuell)</dd></div>
+      </dl>
     </div>
   </section>
 
   <!-- ============================ Einstellungen im Rennen -->
   <section class="overlay" id="ov-settings">
-    <div class="ov-card settings-card">
-      <header class="ov-head"><h2>Einstellungen</h2><button class="ghost" id="ovs-close">Fertig</button></header>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ovs-h">
+      <header><h1 id="ovs-h">Einstellungen</h1><button type="button" class="soft" id="ovs-close">Fertig</button></header>
       <div class="settings" id="ovs-body"></div>
     </div>
   </section>
 
   <!-- ============================ Ergebnisse -->
   <section class="overlay" id="ov-results">
-    <div class="ov-card wide">
-      <h2 id="res-title">Ergebnis</h2>
-      <table class="results"><thead><tr><th>Pos</th><th>Fahrer</th><th>Auto</th><th>Zeit</th><th>Beste Runde</th><th>Stopps</th></tr></thead><tbody id="res-body"></tbody></table>
-      <div class="res-btns">
-        <button class="ghost" id="res-again">Nochmal</button>
-        <button class="cta" id="res-menu">Weiter</button>
-      </div>
+    <div class="sheet results-sheet" role="dialog" aria-modal="true" aria-labelledby="res-title">
+      <header><h1 id="res-title">Ergebnis</h1></header>
+      <div class="table-scroll"><table class="results"><thead><tr><th></th><th>Fahrer</th><th>Auto</th><th class="n">Zeit</th><th class="n">Beste Runde</th><th class="n">Stopps</th></tr></thead><tbody id="res-body"></tbody></table></div>
+      <footer><button type="button" class="soft" id="res-menu">Fertig</button><button type="button" class="cta" id="res-again">Nochmal fahren</button></footer>
     </div>
   </section>
 
   <!-- ============================ Laden -->
-  <section class="overlay" id="ov-loading">
-    <div class="loader"><div class="loader-bar"><i></i></div><p id="loading-text">Strecke wird aufgebaut …</p></div>
+  <section class="overlay opaque" id="ov-loading">
+    <div class="loader"><div class="loader-map" id="loading-map"></div><p id="loading-text">Strecke wird aufgebaut</p></div>
   </section>
 
-  <div id="toast"></div>
+  <div id="toast" role="status"></div>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>

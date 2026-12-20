@@ -27,6 +27,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
@@ -102,8 +103,8 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/' || urlPath === '') urlPath = '/index.html';
   const f = safeJoin(ROOT, urlPath);
   if (!f) { res.writeHead(403); res.end(); return; }
-  // Automodelle sind groß: einen Tag im Browser behalten
-  sendFile(req, res, f, urlPath.startsWith('/models/'));
+  // Immer kurz nachfragen (ETag, 304): sonst sehen Spieler nach einem Update alte Automodelle
+  sendFile(req, res, f, false);
 });
 
 /* ------------------------------------------------------------- Lobbys */

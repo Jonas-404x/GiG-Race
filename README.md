@@ -1,7 +1,27 @@
 # GiG-Race
 
-GT-Rennspiel im Browser: Einzelspieler gegen KI, Splitscreen zu zweit und Online-Lobbys mit Einladungscode/-link.
-Three.js für die Grafik, eigene Fahrphysik mit 240 Hz. Strecken und Motorsound entstehen im Code, die Autos sind fertige 3D-Modelle ([Quellen und Lizenzen](public/models/CREDITS.md)).
+Rennspiel für den Browser: GT3-Autos, drei eigene Strecken, allein, zu zweit an einem PC oder online mit Freunden.
+
+**[Jetzt spielen: gig-race.onrender.com](https://gig-race.onrender.com)** (der erste Aufruf kann bis zu einer Minute dauern, weil der Gratis-Server schläft)
+
+![Rennen auf Valle Rossa](docs/rennen.jpg)
+
+| Garage | Cockpit |
+|---|---|
+| ![Garage mit Farbauswahl](docs/garage.jpg) | ![Cockpitansicht](docs/cockpit.jpg) |
+
+## Was drin ist
+
+- **11 Autos:** acht GT3-Wagen und drei Sportwagen mit frei wählbaren Farben und Startnummer
+- **3 Strecken:** Valle Rossa (5,3 km), Nordhang (6,1 km) und Costa Azul (3,8 km), jeweils mit Boxengasse
+- **Fahrphysik mit 240 Hz:** Reifen, Gewichtsverlagerung, Abtrieb, Reifenverschleiß, dazu ABS, Traktionskontrolle und Stabilitätshilfe zum Abschalten
+- **Ideallinie** mit Bremsanzeige
+- **Splitscreen** zu zweit, auch mit Gamepads
+- **Online-Lobbys** mit sechsstelligem Code oder Link, freie Plätze füllt die KI auf
+- **Läuft auch auf schwachen PCs:** Grafikstufen bis hinunter zum Extrem-Leistungsmodus
+- **Motorsound in Echtzeit berechnet,** für jedes Auto anders
+
+Technik: [Three.js](https://threejs.org), Web Audio und ein kleiner Node-Server. Kein Build-Schritt, kein Framework.
 
 ## Lokal starten
 
@@ -18,7 +38,7 @@ Der Server ist nur ein Datei- und WebSocket-Relay. Die Physik läuft in den Brow
 Er braucht praktisch keine CPU (ein 1-vCPU-VPS mit 512 MB RAM reicht für viele Lobbys).
 
 ```bash
-git clone <repo> /opt/gig-race   # oder Ordner hochkopieren
+git clone https://github.com/Jonas-404x/GiG-Race.git /opt/gig-race
 cd /opt/gig-race
 npm install --omit=dev
 PORT=8080 node server.js
@@ -122,3 +142,11 @@ public/js/audio/          Prozeduraler Motorsound
 public/js/net/            Netzwerk-Client und Interpolation
 tests/                    Physik- und Streckenprüfungen (node tests/…)
 ```
+
+## Quellen
+
+- Automodelle: Urheber und Lizenzen stehen in [public/models/CREDITS.md](public/models/CREDITS.md)
+- Tonaufnahmen für Reifen und Auspuff: [public/audio/CREDITS.md](public/audio/CREDITS.md)
+- Schrift: IBM Plex Sans, SIL Open Font License 1.1
+
+Fanprojekt ohne kommerziellen Zweck und ohne Verbindung zu den Fahrzeugherstellern. Marken und Modellnamen gehören ihren Inhabern.

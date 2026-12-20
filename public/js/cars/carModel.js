@@ -169,13 +169,15 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
     pack_metal: std({ vertexColors: true, roughness: 0.32, metalness: 0.85 })
   };
   own.bonnet = own.boot = own.paint;
-  const matOf = (e) => IS_TAIL.test(e.role) ? own.tail : IS_HEAD.test(e.role) ? own.head : own[e.role] || R[e.role] || e.mat;
+  // Teamlackierung bleibt, solange die Serienfarbe gewählt ist; jede andere Farbe lackiert das Auto um
+  const stock = !livery.color || livery.color.toLowerCase() === spec.defaultColor.toLowerCase();
+  const matOf = (e) => e.role === 'livery' ? (stock ? e.mat : own.paint) : IS_TAIL.test(e.role) ? own.tail : IS_HEAD.test(e.role) ? own.head : own[e.role] || R[e.role] || e.mat;
   const panes = []; let inside = false;
   const fill = (group, list = []) => {
     for (const e of list) {
       const m = new THREE.Mesh(e.geo, matOf(e));
       const clear = m.material.transparent;
-      m.castShadow = !clear && /^(paint|bonnet|boot|tyre|rim|pack_|k_)/.test(e.role);
+      m.castShadow = !clear && /^(paint|livery|bonnet|boot|tyre|rim|pack_|k_)/.test(e.role);
       m.receiveShadow = !clear;
       if (clear) m.renderOrder = e.role === 'glass' ? 3 : 2;
       if (e.role === 'glass') panes.push(m);

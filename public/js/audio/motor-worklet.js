@@ -3,7 +3,7 @@
    dazu kommt das Rauschen des strömenden Gases. Ausgang 0 ist dieser rohe Auspuff: engine-audio.js schickt ihn
    durch die aufgenommene Antwort eines echten Auspuffs (Faltung), erst das macht daraus ein Auto.
    Ausgang 1 ist alles, was nicht durch den Auspuff geht: Ansaugung, Ventiltrieb, Lader, Abblasen, Getriebe. */
-const TAU = Math.PI * 2, FLUTTER = 3.2;
+const TAU = Math.PI * 2, FLUTTER = 2.1;
 
 class Delay {
   constructor(n) {
@@ -55,9 +55,9 @@ class Motor extends AudioWorkletProcessor {
     this.t = { ...this.s }; // Ziel
     this.port.onmessage = (e) => {
       const d = e.data;
-      if (Number.isFinite(d.idle) && d.idle > 0) c.idle = d.idle;
-      if (Number.isFinite(d.max) && d.max > c.idle) c.max = d.max;
-
+      const idle = Number.isFinite(d.idle) && d.idle > 0 ? d.idle : c.idle;
+      const max = Number.isFinite(d.max) && d.max > idle ? d.max : c.max;
+      if (max > idle) { c.idle = idle; c.max = max; }
       if (Number.isFinite(d.bov) && d.bov > 0) this.blow(Math.min(1, d.bov));
       if (Number.isFinite(d.pop) && d.pop > 0) this.bangs = Math.min(4, this.bangs + d.pop);
       if (d.dead) this.dead = true;
@@ -71,20 +71,19 @@ class Motor extends AudioWorkletProcessor {
     this.hiss = new Svf();
     this.flut = new Svf();
     this.flut2 = new Svf();
+    this.flut3 = new Svf();
     this.tick = new Svf();
     this.crack = new Svf();
     this.w = [0, 0.3];
     this.idleLfo = this.drift = 0;
     this.bangs = this.bangNext = 0;
     this.bang = { v: 0, env: 0, snap: 0, low: 0, ph: 0 };
-    this.f = { on: 0, t: 0, ph: 0, env: 0, hit: 0, tone: 0 };
+    this.f = { on: 0, t: 0, ph: 0, env: 0, hit: 0, tone: 0, gap: 1 };
     this.cut = 0;
     this.seed = 1 + Math.floor(Math.random() * 1e6);
     this.n1 = this.n2 = this.n3 = 0;
     this.revPh = 0;
     this.end = [0, 0];
-    this.low = [0, 0, 0, 0, 0, 0];
-    this.dc = [0, 0];
   }
   rnd() {
     // Schneller Zufall ohne Funktionsaufrufe nach außen
@@ -96,7 +95,7 @@ class Motor extends AudioWorkletProcessor {
     return (x >>> 0) / 4294967296;
   }
   blow(v) {
-    this.f.on = v; this.f.t = this.f.ph = 0; this.f.env = 1;
+    this.f.on = v; this.f.t = this.f.ph = 0; this.f.env = this.f.gap = 1;
   }
   process(_, outputs) {
     if (this.dead) return false;
@@ -192,23 +191,30 @@ class Motor extends AudioWorkletProcessor {
       // Ventiltrieb und Einspritzung hört man vor allem im Stand
       q += this.tick.run(valve * noise, 3600, 0.7) * c.valve * (0.3 + 0.7 * low);
       if (c.turbo) {
-        // Verdichter: gedämpftes Strömungsrauschen ohne isolierte Pfeiftöne.
-        const w = S.boost;
+        // Verdichter: zwei eng stehende Pfeiftöne, darunter Rauschen der Luft
+        const w = S.boost, hz = 1900 + w * c.whistle;
+        this.w[0] = (this.w[0] + hz / sr) % 1;
+        this.w[1] = (this.w[1] + (hz * 1.493) / sr) % 1;
         const load = w * w * (0.35 + 0.65 * S.thr);
-        q += this.hiss.run(noise, 1700 + w * 1600, 0.8) * load * 0.06 * c.turbo;
+        q += (Math.sin(this.w[0] * TAU + noise * 0.35) * 0.6 + Math.sin(this.w[1] * TAU) * 0.2) * load * 0.028 * c.turbo;
+        q += this.hiss.run(noise, 2600 + w * 2600, 0.6) * load * 0.045 * c.turbo;
         const F = this.f;
         if (F.on > 0.01) {
           F.t += 1 / sr;
           if (c.flutter > 0) {
-            // Luft schlägt durch das Verdichterrad zurück: stu-tu-tu-tu. Jeder Schlag setzt hart ein, fällt in der
-            // Tonhöhe ab und kommt etwas später und leiser als der vorige
-            F.ph += ((19 - 9 * Math.min(1, F.t / 0.8)) * c.flutter) / sr;
-            if (F.ph >= 1) (F.ph -= 1), (F.env = 1);
-            F.env *= 1 - 42 / sr;
-            F.hit += (F.env - F.hit) * 0.012;
-            const e = Math.max(0, F.hit - 0.07) * Math.exp(-F.t * 2.1) * F.on, hz = 620 + 1500 * F.hit;
-            F.tone = (F.tone + hz / sr) % 1;
-            q += (this.flut.run(noise, hz, 0.28) * 1.5 + this.flut2.run(noise, hz * 2.3, 0.4) * 0.6) * e * FLUTTER;
+            /* Luft schlägt durch das Verdichterrad zurück: stu-tu-tu-tu. Jeder Stoß ist ein weicher Luftschwall, kein Klacken:
+               er schwillt in wenigen Millisekunden an, fällt in der Tonhöhe ab und klingt im Ansaugrohr nach.
+               Dazwischen strömt die Luft weiter, die Stöße werden langsamer, leiser und dumpfer. */
+            const old = Math.min(1, F.t / 1.1);
+            F.ph += ((20.5 - 10 * Math.sqrt(old)) * c.flutter * F.gap) / sr;
+            if (F.ph >= 1) (F.ph -= 1), (F.env = 0.84 + this.rnd() * 0.16), (F.gap = 0.94 + this.rnd() * 0.12);
+            F.env *= 1 - 36 / sr;
+            F.hit += (F.env - F.hit) * (190 / sr);
+            const fade = Math.exp(-F.t * 2) * Math.min(1, F.t * 140) * F.on, puff = F.hit * F.hit * 1.5, air = this.n1 * 1.4;
+            const hz = (430 + 1050 * F.hit) * (1.12 - 0.3 * old);
+            const tube = this.flut.run(air, hz, 0.42), mouth = this.flut2.run(air, hz * 2.35, 0.55), body = this.flut3.run(this.n2, 270, 0.5);
+            F.tone = (F.tone + (3300 - 1900 * old - 260 * F.hit) / sr) % 1;
+            q += ((tube * 1.15 + mouth * 0.5) * (puff + 0.1) + body * 1.5 * puff + this.hiss.run(noise, 3900, 0.8) * 0.12 * (puff + 0.18) + Math.sin(F.tone * TAU + noise * 0.25) * 0.016 * (1 - 0.5 * F.hit)) * fade * FLUTTER;
           }
           if (c.vent > 0) {
             const e = Math.min(1, F.t * 90) * Math.exp(-F.t * 7.5) * F.on;
@@ -219,25 +225,9 @@ class Motor extends AudioWorkletProcessor {
       }
       // Rückwärtsgang: gerade Verzahnung singt leise unter dem normalen Motor mit
       this.revPh = (this.revPh + (S.speed * 55) / sr) % 1;
-      q += Math.min(1, S.speed / 15) * (0.001 + 0.002 * S.thr) * Math.sin(this.revPh * TAU);
+      q += S.reverse * Math.min(1, (S.speed * S.speed) / 4) * (0.008 + 0.014 * S.thr) * (Math.sin(this.revPh * TAU) + 0.3 * Math.sin(this.revPh * TAU * 2));
       this.end[1] += (0.98 * Math.tanh((q * on) / 0.98) - this.end[1]) * 0.6;
       side[i] = this.end[1];
-    }
-    // Dreifache Höhenbremse und weicher Spitzenbegrenzer, auch ohne äußeren Audiographen.
-    const a = 1 - Math.exp(-2 * Math.PI * 3200 / sampleRate);
-    const dc = 1 - Math.exp(-2 * Math.PI * 25 / sampleRate);
-    for (let b = 0; b < outputs.length; b++) {
-      const channel = outputs[b][0];
-      for (let i = 0; i < channel.length; i++) {
-        const x = 0.92 * Math.tanh(channel[i] * (b ? 0.6 : 1.4));
-        const j = b * 3;
-        this.low[j] += a * (x - this.low[j]);
-        this.low[j + 1] += a * (this.low[j] - this.low[j + 1]);
-        this.low[j + 2] += a * (this.low[j + 1] - this.low[j + 2]);
-        this.dc[b] += (this.low[j + 2] - this.dc[b]) * dc;
-        const ceiling = b ? 0.15 : 0.75;
-        channel[i] = ceiling * Math.tanh((this.low[j + 2] - this.dc[b]) / ceiling);
-      }
     }
     return true;
   }

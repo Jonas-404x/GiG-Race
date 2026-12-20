@@ -14,6 +14,7 @@ import { audio } from './audio/engineAudio.js';
 import { Net } from './net/net.js';
 import { DEFAULT_SETTINGS, migrate } from './settings.js';
 import { renderSettingsPanel } from './ui/settingsUi.js';
+import { row, stepper, slider, toggle, bindControls } from './ui/controls.js';
 
 /* ================================================================ Zustand */
 const $ = (s) => document.querySelector(s);
@@ -88,17 +89,15 @@ const show = {
   show.env = pm.fromScene(studio(), 0.02).texture;
   pm.dispose();
   show.scene.environment = show.env;
-  show.scene.background = new THREE.Color(0x0b0d10);
-  show.scene.fog = new THREE.Fog(0x0b0d10, 14, 40);
+  show.scene.background = new THREE.Color(0x17100c);
+  show.scene.fog = new THREE.Fog(0x17100c, 14, 40);
   // Boden mit weichem Spot-Verlauf
   const tex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 512;
     const g = c.getContext('2d');
     const gr = g.createRadialGradient(256, 256, 10, 256, 256, 256);
-    gr.addColorStop(0, '#3a3f48'); gr.addColorStop(0.45, '#1a1d22'); gr.addColorStop(1, '#0b0d10');
+    gr.addColorStop(0, '#4a3c33'); gr.addColorStop(0.45, '#261c16'); gr.addColorStop(1, '#17100c');
     g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
-    g.strokeStyle = 'rgba(225,6,0,0.55)'; g.lineWidth = 3;
-    g.beginPath(); g.arc(256, 256, 150, 0, Math.PI * 2); g.stroke();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
   const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, metalness: 0.1, envMap: show.env, envMapIntensity: 0.22 }));
@@ -110,7 +109,7 @@ const show = {
   Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
   key.shadow.radius = 4;
   show.scene.add(key);
-  const rim = new THREE.DirectionalLight(0xff4030, 0.2); rim.position.set(-6, 3, -5); show.scene.add(rim);
+  const rim = new THREE.DirectionalLight(0xff9a60, 0.08); rim.position.set(-6, 3, -5); show.scene.add(rim);
   show.scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x101012, 0.35));
   show.turn = new THREE.Group(); show.scene.add(show.turn);
 }
@@ -164,6 +163,7 @@ function showroomLoop(now) {
   // Nach dem Loslassen ausrollen und kurz stehen bleiben, erst dann dreht sich das Auto wieder von allein
   if (!show.drag) { show.rest = Math.max(0, (show.rest || 0) - dt); show.rotVel += ((show.rest > 0 ? 0 : 0.18) - show.rotVel) * Math.min(1, dt * 2.5); show.rot += show.rotVel * dt; }
   show.turn.rotation.y = show.rot;
+  if (['setup', 'lobby', 'settings'].includes(currentScreen())) return;   // dort ist das Auto verdeckt: Rechenzeit sparen
   // Kamera-Ausschnitt je nach Screen (Menü: Auto rechts, Garage: Mitte)
   const scr = currentScreen();
   const wide = innerWidth / innerHeight;
@@ -172,6 +172,9 @@ function showroomLoop(now) {
   const dist = (show.carLen || 4.6) * (wide < 1.2 ? 2.4 : 1.75);
   show.cam.position.set(show.focusX + dist * 0.62, 1.55, dist * 0.78);
   show.cam.lookAt(show.focusX, 0.45, 0);
+  // Hochkant liegt die Bedienung unten: Bild nach oben schieben, damit das Auto frei steht
+  if (wide < 1) show.cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (scr === 'garage' ? 0.25 : 0.2), innerWidth, innerHeight);
+  else if (show.cam.view) show.cam.clearViewOffset();
   post.render([{ scene: show.scene, camera: show.cam, rect: { x: 0, y: 0, w: innerWidth, h: innerHeight } }], innerWidth, innerHeight, { on: cfg.gfx.post, samples: cfg.gfx.antialias ? 4 : 0 });
 }
 function startShowroom() {
@@ -196,11 +199,12 @@ function go(name, push = true) {
   if (name === 'garage') renderGarage();
   if (name === 'setup') renderSetup();
   if (name === 'settings') renderSettings();
-  if (name === 'menu') { app.history = []; showroomCar(cfg.choice[0]); }
+  if (name === 'menu') { app.history = []; app.garageSlot = 0; $('#menu-car').textContent = getCar(cfg.choice[0].car).short; showroomCar(cfg.choice[0]); }
+  if (name === 'online') { $('#ol-status').textContent = ''; showroomCar(cfg.choice[0]); setTimeout(() => $('#ol-code').focus(), 50); }
 }
 function back() {
+  if (currentScreen() === 'garage' && app.garageReturn === 'lobby') return leaveGarage();
   const prev = app.history.pop();
-  if (currentScreen() === 'garage' && app.mode === 'split' && app.garageSlot === 1) { app.garageSlot = 0; renderGarage(); return; }
   if (currentScreen() === 'lobby') return leaveLobby();
   go(prev || 'menu', false);
 }
@@ -218,9 +222,10 @@ document.addEventListener('click', (e) => {
   if (goBtn) {
     const m = goBtn.dataset.go;
     if (m === 'settings') return go('settings');
+    app.garageSlot = 0; app.garageReturn = null;
+    if (m === 'garage') { app.mode = 'single'; return go('garage'); }
     app.mode = m;
-    app.garageSlot = 0;
-    go('garage');
+    go(m === 'online' ? 'online' : 'setup');
   }
   if (e.target.closest('[data-back]')) back();
 });
@@ -231,48 +236,64 @@ function statBars(spec) {
   const hp = Math.round(p.peakPower / 745.7);
   const kmh = Math.round(p.topSpeed * 3.6);
   const ptw = p.peakPower / p.mass;
-  const drive = p.drive === 'AWD' ? 'Allrad' : p.drive === 'FWD' ? 'Front' : 'Heck';
   const grip = p.tire.mu * (1 + p.aero.clA * 0.12);
-  const S = (label, val, w) => `<div class="stat"><span>${label}</span><b>${val}</b><i style="--w:${Math.round(Math.max(0.08, Math.min(1, w)) * 100)}%"></i></div>`;
-  return S('Leistung', hp + ' PS', hp / 1100) + S('Spitze', kmh + ' km/h', (kmh - 180) / 200) + S('Gewicht', p.mass + ' kg', 1 - (p.mass - 1100) / 700)
-    + S('Grip', grip.toFixed(2), (grip - 1) / 1.0) + S('Antrieb', drive, ptw / 700);
+  const S = (label, val, w) => `<div><dt>${label}</dt><dd>${val}</dd><i style="--w:${Math.max(0.08, Math.min(1, w)).toFixed(2)}"></i></div>`;
+  return S('Leistung', hp + ' PS', hp / 800) + S('Spitze', kmh + ' km/h', (kmh - 180) / 200) + S('Beschleunigung', (p.mass / hp).toFixed(1) + ' kg/PS', (ptw - 150) / 250)
+    + S('Grip', grip.toFixed(2), (grip - 1) / 1.0) + S('Gewicht', p.mass + ' kg', (p.mass - 900) / 800);
 }
+/** Vorschaubild eines Autos (mit tools/thumbs.mjs erzeugt) */
+const thumb = (id) => `<img src="/img/cars/${id}.webp" alt="" width="400" height="200" draggable="false">`;
 
 function renderGarage() {
   const slot = app.garageSlot;
   const ch = cfg.choice[slot];
-  $('#garage-title').textContent = app.mode === 'split' ? `Garage – Spieler ${slot + 1}` : 'Garage';
-  $('#garage-next').textContent = app.garageReturn === 'lobby' ? 'Übernehmen ›' : (app.mode === 'split' && slot === 0) ? 'Spieler 2 ›' : app.mode === 'online' ? 'Weiter zu Online ›' : 'Weiter ›';
+  $('#garage-title').textContent = app.mode === 'split' ? `Garage, Spieler ${slot + 1}` : 'Garage';
   $('#g-name').value = slot === 0 ? cfg.name : (cfg.name2 || 'Spieler 2');
   $('#g-number').value = ch.number;
-  $('#car-list').innerHTML = CARS.map(c => `<button class="car-item${c.id === ch.car ? ' sel' : ''}" data-car="${c.id}"><b>${escapeHtml(c.name)}</b><em>${escapeHtml(c.category)}</em><small>${Math.round(c.phys.peakPower / 745.7)} PS · ${c.phys.mass} kg · ${c.phys.drive === 'AWD' ? 'Allrad' : 'Heck'}</small></button>`).join('');
+  const list = $('#car-list');
+  if (!list.children.length) {
+    list.innerHTML = [...CARS].sort((a, b) => (b.category === 'GT3') - (a.category === 'GT3')).map(c => `<button type="button" class="car-item" data-car="${c.id}" title="${escapeHtml(c.name)}">${thumb(c.id)}<b>${escapeHtml(c.short)}</b><small>${escapeHtml(c.category)}</small></button>`).join('');
+  }
+  list.querySelectorAll('[data-car]').forEach(b => {
+    const on = b.dataset.car === ch.car;
+    if (on && b.getAttribute('aria-pressed') !== 'true') b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    b.setAttribute('aria-pressed', String(on));
+  });
   const spec = getCar(ch.car);
-  $('#car-cat').textContent = spec.category;
-  $('#car-name').textContent = spec.name;
+  $('#car-name').textContent = spec.name.replace('-', '\u2011');
   $('#car-desc').textContent = spec.desc;
   $('#car-stats').innerHTML = statBars(spec);
-  const sw = (id, cur) => { $(id).innerHTML = PAINT_PRESETS.map(c => `<button data-c="${c}" style="background:${c}" class="${c.toLowerCase() === cur.toLowerCase() ? 'sel' : ''}" title="${c}"></button>`).join(''); };
-  sw('#sw-color', ch.color); sw('#sw-accent', ch.accent);
-  $('#c-color').value = ch.color; $('#c-accent').value = ch.accent;
+  swatches('#sw-color', 'color', ch.color, spec.defaultColor); swatches('#sw-accent', 'accent', ch.accent, spec.defaultAccent);
   showroomCar(ch);
 }
 
 $('#car-list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-car]'); if (!b) return;
   const ch = cfg.choice[app.garageSlot];
-  const prevSpec = getCar(ch.car);
-  ch.car = b.dataset.car;
-  // Standardfarbe übernehmen, wenn die alte noch die Standardfarbe war
-  const spec = getCar(ch.car);
-  if (ch.color === prevSpec.defaultColor) { ch.color = spec.defaultColor; ch.accent = spec.defaultAccent; }
+  if (ch.car === b.dataset.car) return;
+  // Jedes Auto merkt sich seine Farben
+  const spec = getCar(b.dataset.car), mine = (cfg.paints ??= {});
+  mine[ch.car] = { color: ch.color, accent: ch.accent };
+  Object.assign(ch, { color: spec.defaultColor, accent: spec.defaultAccent }, mine[spec.id], { car: spec.id });
   save(); renderGarage();
 });
-$('#sw-color').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; cfg.choice[app.garageSlot].color = b.dataset.c; save(); renderGarage(); });
-$('#sw-accent').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; cfg.choice[app.garageSlot].accent = b.dataset.c; save(); renderGarage(); });
-$('#c-color').addEventListener('input', (e) => { cfg.choice[app.garageSlot].color = e.target.value; save(); showroomCar(cfg.choice[app.garageSlot]); });
-$('#c-accent').addEventListener('input', (e) => { cfg.choice[app.garageSlot].accent = e.target.value; save(); showroomCar(cfg.choice[app.garageSlot]); });
-$('#c-color').addEventListener('change', () => renderGarage());
-$('#c-accent').addEventListener('change', () => renderGarage());
+/** Farbfelder: zuerst die Serienfarbe (bei GT3 die Teamlackierung), am Ende eine freie Farbe */
+function swatches(id, key, cur, stock) {
+  const box = $(id), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const pick = (c) => { const ch = cfg.choice[app.garageSlot]; ch[key] = c; save(); swatches(id, key, c, stock); showroomCar(ch); };
+  if (box.dataset.stock !== stock) {
+    box.dataset.stock = stock;
+    const list = [stock, ...PAINT_PRESETS.filter(c => !same(c, stock))].slice(0, 23);
+    box.innerHTML = list.map((c, i) => `<button type="button" data-c="${c}" style="background:${c}"${i ? ` aria-label="Farbe ${c}"` : ' class="stock" title="Original" aria-label="Original"'}></button>`).join('') + '<label title="Eigene Farbe"><input type="color" aria-label="Eigene Farbe"></label>';
+  }
+  box.onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) pick(b.dataset.c); };
+  const own = box.querySelector('input');
+  own.oninput = () => pick(own.value);
+  let hit = false;
+  box.querySelectorAll('[data-c]').forEach(b => { const on = same(b.dataset.c, cur); hit ||= on; b.classList.toggle('sel', on); });
+  box.querySelector('label').classList.toggle('sel', !hit);
+  own.value = cur;
+}
 $('#g-name').addEventListener('input', (e) => {
   const v = e.target.value.trim().slice(0, 16);
   if (app.garageSlot === 0) cfg.name = v || 'Fahrer'; else cfg.name2 = v || 'Spieler 2';
@@ -282,19 +303,11 @@ $('#g-number').addEventListener('change', (e) => {
   const n = Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0));
   cfg.choice[app.garageSlot].number = n; e.target.value = n; save(); showroomCar(cfg.choice[app.garageSlot]);
 });
-$('#garage-next').addEventListener('click', () => {
-  if (app.garageReturn === 'lobby') {
-    app.garageReturn = null;
-    sendMe();
-    app.history.pop();
-    go('lobby', false);
-    return;
-  }
-  if (app.mode === 'split' && app.garageSlot === 0) { app.garageSlot = 1; renderGarage(); return; }
-  app.garageSlot = 0;
-  if (app.mode === 'online') return go('online');
-  go('setup');
-});
+function leaveGarage() {
+  if (app.garageReturn === 'lobby') { app.garageReturn = null; sendMe(); app.history.pop(); return go('lobby', false); }
+  back();
+}
+$('#garage-next').addEventListener('click', leaveGarage);
 
 /* ================================================================ Strecken & Optionen */
 const trackCache = new Map();
@@ -306,84 +319,73 @@ function getTrack(id) {
   return trackCache.get(id) || trackCache.get(TRACKS[0].id);
 }
 
-function drawTrackPreview(cv, track) {
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  const W = cv.clientWidth || 260, H = cv.clientHeight || 170;
-  cv.width = W * dpr; cv.height = H * dpr;
-  const g = cv.getContext('2d'); g.scale(dpr, dpr);
-  const b = track.bounds, pad = 14;
-  const sc = Math.min((W - pad * 2) / (b.maxX - b.minX), (H - pad * 2) / (b.maxZ - b.minZ));
-  const ox = (W - (b.maxX - b.minX) * sc) / 2, oz = (H - (b.maxZ - b.minZ) * sc) / 2;
-  const X = (x) => (x - b.minX) * sc + ox, Z = (z) => (z - b.minZ) * sc + oz;
-  g.lineJoin = g.lineCap = 'round';
-  const path = () => { g.beginPath(); track.p.forEach((p, i) => i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z))); g.closePath(); };
-  path(); g.strokeStyle = 'rgba(225,6,0,.35)'; g.lineWidth = 9; g.stroke();
-  path(); g.strokeStyle = '#f2f3f5'; g.lineWidth = 3; g.stroke();
-  const p0 = track.p[0];
-  g.fillStyle = '#e10600'; g.beginPath(); g.arc(X(p0.x), Z(p0.z), 4.5, 0, Math.PI * 2); g.fill();
+/** Streckenverlauf als SVG, skaliert sich selbst */
+function trackSvg(track) {
+  const b = track.bounds, w = b.maxX - b.minX, h = b.maxZ - b.minZ, pad = Math.max(w, h) * 0.05;
+  const n = track.p.length, st = Math.max(1, Math.floor(n / 360));
+  let d = '';
+  for (let i = 0; i < n; i += st) d += `${i ? 'L' : 'M'}${(track.p[i].x - b.minX).toFixed(1)} ${(track.p[i].z - b.minZ).toFixed(1)}`;
+  const p = track.p[0], k = Math.max(w, h) * 0.028, x = p.x - b.minX, z = p.z - b.minZ;
+  return `<svg class="map" viewBox="${-pad} ${-pad} ${w + pad * 2} ${h + pad * 2}" aria-hidden="true"><path class="edge" d="${d}Z"/><path class="road" d="${d}Z"/><path class="start" d="M${x - p.rx * k} ${z - p.rz * k}L${x + p.rx * k} ${z + p.rz * k}"/></svg>`;
 }
 
 const TOD = [['day', 'Tag'], ['evening', 'Abend'], ['night', 'Nacht']];
 const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'];
 const WEAR = ['Aus', 'Normal', 'Hoch', 'Extrem'];
 
-function seg(key, opts, cur, disabled) {
-  return `<div class="seg" data-key="${key}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}"${disabled ? ' disabled' : ''}>${l}</button>`).join('')}</div>`;
-}
-function optionsHtml(s, { online = false, editable = true, split = false } = {}) {
-  const dis = !editable;
-  const maxBots = online ? 11 : split ? 10 : 11;
-  return `
-  ${online ? `<div class="opt"><label>Strecke</label>${seg('track', TRACKS.map(t => [t.id, t.name]), s.track, dis)}</div>` : ''}
-  <div class="opt"><label>Rennart</label>${seg('mode', [['laps', 'Runden'], ['time', 'Zeit']], s.mode, dis)}</div>
-  <div class="opt${s.mode !== 'laps' ? ' disabled' : ''}"><label>Runden <b>${s.laps}</b></label><input type="range" data-key="laps" min="1" max="50" value="${s.laps}"${dis ? ' disabled' : ''}></div>
-  <div class="opt${s.mode !== 'time' ? ' disabled' : ''}"><label>Renndauer <b>${s.minutes} min</b></label><input type="range" data-key="minutes" min="3" max="120" step="1" value="${s.minutes}"${dis ? ' disabled' : ''}></div>
-  <div class="opt"><label>KI-Gegner <b>${s.bots}</b></label><input type="range" data-key="bots" min="0" max="${maxBots}" value="${Math.min(s.bots, maxBots)}"${dis ? ' disabled' : ''}></div>
-  <div class="opt"><label>KI-Stärke</label>${seg('botLevel', LEVELS.map((l, i) => [i, l]), s.botLevel, dis)}</div>
-  <div class="opt"><label>Reifenverschleiß</label>${seg('tireWear', WEAR.map((l, i) => [i, l]), s.tireWear, dis)}</div>
-  <div class="opt"><label>Pflicht-Boxenstopp</label>${seg('mandatoryPit', [[false, 'Nein'], [true, 'Ja']], s.mandatoryPit, dis)}</div>
-  <div class="opt"><label>Kollisionen</label>${seg('collisions', [[true, 'An'], [false, 'Aus']], s.collisions, dis)}</div>
-  <div class="opt"><label>Tageszeit</label>${seg('timeOfDay', TOD, s.timeOfDay, dis)}</div>
-  <p class="hint">Geschätzte Renndauer: ${estimate(s)}</p>`;
+/** Rennoptionen in root aufbauen. onChange(fertig) nach jeder Änderung. */
+function raceOptions(root, s, { online = false, locked = false, split = false, onChange = () => {} } = {}) {
+  const pick = (label, key, opts, hint) => row(label, stepper(key, opts, label), hint);
+  const num = (label, key, min, max, f = String) => row(label, slider(key, min, max, 1, f, label));
+  const sw = (label, key, hint) => row(label, toggle(key, label), hint);
+  const maxBots = split ? 10 : 11;
+  root.innerHTML = (online ? `<div class="lobby-map" data-map></div>` + pick('Strecke', 'track', TRACKS.map(t => [t.id, t.name])) : '')
+    + pick('Rennart', 'mode', [['laps', 'Runden'], ['time', 'Zeit']])
+    + num('Runden', 'laps', 1, 50) + num('Dauer', 'minutes', 3, 120, v => v + ' min')
+    + num('Gegner', 'bots', 0, maxBots) + pick('Stärke', 'botLevel', LEVELS.map((l, i) => [i, l]))
+    + pick('Tageszeit', 'timeOfDay', TOD) + pick('Reifenverschleiß', 'tireWear', WEAR.map((l, i) => [i, l]))
+    + sw('Pflicht-Boxenstopp', 'mandatoryPit', 'Ohne Stopp: 30 s Strafe') + sw('Kollisionen', 'collisions');
+  const rowOf = (k) => root.querySelector(`[data-path="${k}"]`).closest('.row-set');
+  const depend = () => {
+    rowOf('laps').hidden = s.mode !== 'laps'; rowOf('minutes').hidden = s.mode !== 'time'; rowOf('botLevel').hidden = !s.bots;
+    const m = root.querySelector('[data-map]');
+    if (m && m.dataset.map !== s.track) { m.dataset.map = s.track; m.innerHTML = trackSvg(getTrack(s.track)); }
+  };
+  bindControls(root, { locked, read: k => s[k], write(k, v, done) { s[k] = v; depend(); onChange(done); } });
+  depend();
 }
 function estimate(s) {
-  if (s.mode === 'time') return `${s.minutes} Minuten + Zielrunde`;
+  if (s.mode === 'time') return `${s.minutes} min`;
   const t = getTrack(s.track);
   const lap = t.length / 43; // grober Schnitt ~155 km/h
-  return `ca. ${Math.max(1, Math.round(lap * s.laps / 60))} Minuten (${(t.length / 1000).toFixed(2)} km pro Runde)`;
+  return `ca. ${Math.max(1, Math.round(lap * s.laps / 60))} min`;
 }
-function parseVal(v) { return v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? parseInt(v, 10) : v; }
-function bindOptions(root, s, onChange) {
-  root.onclick = (e) => {
-    const b = e.target.closest('.seg button'); if (!b || b.disabled) return;
-    s[b.parentElement.dataset.key] = parseVal(b.dataset.v); onChange(true);
-  };
-  root.oninput = (e) => {
-    const r = e.target.closest('input[type=range]'); if (!r) return;
-    s[r.dataset.key] = parseInt(r.value, 10);
-    const lab = r.previousElementSibling?.querySelector('b');
-    if (lab) lab.textContent = r.dataset.key === 'minutes' ? `${r.value} min` : r.value;
-    onChange(false);
-  };
-  root.onchange = (e) => { if (e.target.matches('input[type=range]')) onChange(true); };
-}
-
 function renderSetup() {
-  const s = cfg.race;
-  $('#track-list').innerHTML = TRACKS.map(t => {
-    const tr = getTrack(t.id);
-    return `<button class="track-card${t.id === s.track ? ' sel' : ''}" data-track="${t.id}"><canvas></canvas><b>${escapeHtml(t.name)}</b><div class="meta"><span>${(tr.length / 1000).toFixed(2)} km</span><span>Breite ${t.width} m</span></div><small>${escapeHtml(t.desc)}</small></button>`;
-  }).join('');
-  $$('#track-list .track-card').forEach(card => drawTrackPreview(card.querySelector('canvas'), getTrack(card.dataset.track)));
-  if (app.mode === 'split') s.bots = Math.min(s.bots, 10);
-  $('#setup-opts').innerHTML = optionsHtml(s, { split: app.mode === 'split' });
-  bindOptions($('#setup-opts'), s, (full) => { save(); if (full) $('#setup-opts').innerHTML = optionsHtml(s, { split: app.mode === 'split' }); });
+  const s = cfg.race, split = app.mode === 'split';
+  if (split) s.bots = Math.min(s.bots, 10);
+  $('#setup-title').textContent = split ? 'Splitscreen' : 'Rennen';
+  $('#setup-cars').innerHTML = cfg.choice.slice(0, split ? 2 : 1).map((c, i) => `<button type="button" class="my-car" data-slot="${i}">${thumb(c.car)}<div><b>${escapeHtml(getCar(c.car).name)}</b><small>${split ? `Spieler ${i + 1}, ` : ''}Auto wechseln</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>`).join('');
+  $('#track-list').innerHTML = TRACKS.map(t => `<button type="button" class="track-card" data-track="${t.id}">${trackSvg(getTrack(t.id))}<div><b>${escapeHtml(t.name)}</b><small>${km(t.id)} km</small></div></button>`).join('');
+  const time = () => { $('#setup-time').textContent = estimate(s); };
+  raceOptions($('#setup-opts'), s, { split, onChange: () => { save(); time(); } });
+  showTrack(); time();
+}
+const km = (id) => (getTrack(id).length / 1000).toFixed(1).replace('.', ',');
+function showTrack() {
+  const def = TRACKS.find(t => t.id === cfg.race.track) || TRACKS[0], t = getTrack(def.id);
+  $$('#track-list .track-card').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.track === def.id)));
+  $('#stage-name').textContent = def.name; $('#stage-desc').textContent = def.desc;
+  const ys = t.p.map(p => p.y);
+  $('#stage-facts').innerHTML = [['Länge', km(def.id) + ' km'], ['Breite', def.width + ' m'], ['Höhe', Math.round(Math.max(...ys) - Math.min(...ys)) + ' m']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('#stage-map').innerHTML = trackSvg(t);
 }
 $('#track-list').addEventListener('click', (e) => {
-  const c = e.target.closest('[data-track]'); if (!c) return;
-  cfg.race.track = c.dataset.track; save();
-  $$('#track-list .track-card').forEach(x => x.classList.toggle('sel', x === c));
-  $('#setup-opts').innerHTML = optionsHtml(cfg.race, { split: app.mode === 'split' });
+  const c = e.target.closest('[data-track]'); if (!c || c.dataset.track === cfg.race.track) return;
+  cfg.race.track = c.dataset.track; save(); showTrack(); $('#setup-time').textContent = estimate(cfg.race);
+});
+$('#setup-cars').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-slot]'); if (!b) return;
+  app.garageSlot = +b.dataset.slot; go('garage');
 });
 $('#setup-start').addEventListener('click', () => startLocalRace());
 
@@ -416,7 +418,7 @@ function randomBots(n, takenNumbers) {
   return bots;
 }
 
-function showLoading(text, on) { $('#loading-text').textContent = text; overlay('ov-loading', on); }
+function showLoading(on, track) { if (track) $('#loading-map').innerHTML = trackSvg(track); overlay('ov-loading', on); }
 
 function startLocalRace(again = false) {
   const s = { ...cfg.race };
@@ -441,7 +443,7 @@ function startLocalRace(again = false) {
 }
 
 function launchRace({ settings, entries, net = null, startAt = undefined }) {
-  showLoading('Strecke wird aufgebaut …', true);
+  showLoading(true, getTrack(settings.track));
   audio.init(); audio.setMasterVolume(cfg.volume);
   // einen Frame warten, damit die Ladeanzeige sichtbar ist
   requestAnimationFrame(() => setTimeout(async () => {
@@ -460,7 +462,7 @@ function launchRace({ settings, entries, net = null, startAt = undefined }) {
       toast('Fehler beim Starten: ' + err.message, 5000);
       endRace();
     }
-    showLoading('', false);
+    showLoading(false);
   }, 30));
 }
 
@@ -479,18 +481,18 @@ function showResults(results) {
   tbody.innerHTML = results.map((x, i) => {
     const spec = getCar(x.car);
     let time;
-    if (x.dnf) time = 'DNF';
+    if (x.dnf) time = 'Ausgefallen';
     else if (i === 0 || !winner) time = fmtTime(x.time);
     else if (mode === 'time' && x.laps < winner.laps) time = `+${winner.laps - x.laps} R`;
     else time = '+' + ((x.time - winner.time) / 1000).toFixed(3);
     const pen = x.penalty ? ' <small>(+30 s Strafe)</small>' : '';
     const color = x.color || spec.defaultColor;
-    return `<tr class="${x.local ? 'local' : ''}"><td class="p">${x.dnf ? '–' : i + 1}</td><td><i style="background:${color}"></i>${escapeHtml(x.name || '')}</td><td>${escapeHtml(spec.name)}</td><td>${time}${pen}</td><td>${fmtTime(x.best)}</td><td>${x.pitStops ?? '–'}</td></tr>`;
+    return `<tr class="${x.local ? 'local' : ''}"><td class="p">${x.dnf ? '–' : i + 1}</td><td><i style="background:${color}"></i>${escapeHtml(x.name || '')}</td><td>${escapeHtml(spec.short)}</td><td class="n">${time}${pen}</td><td class="n">${fmtTime(x.best)}</td><td class="n">${x.pitStops ?? '–'}</td></tr>`;
   }).join('');
   const me = results.findIndex(x => x.local);
   $('#res-title').textContent = me === 0 ? 'Sieg!' : me > 0 && !results[me].dnf ? `Platz ${me + 1}` : 'Ergebnis';
   $('#res-again').style.display = app.mode === 'online' ? 'none' : '';
-  $('#res-menu').textContent = app.mode === 'online' ? 'Zurück zur Lobby' : 'Weiter';
+  $('#res-menu').textContent = app.mode === 'online' ? 'Zurück zur Lobby' : 'Fertig';
   overlay('ov-results', true);
 }
 $('#res-menu').addEventListener('click', () => {
@@ -506,10 +508,11 @@ function setPause(on) {
   app.race.setPaused(on);
   overlay('ov-pause', on);
   $('#p-restart').style.display = app.mode === 'online' ? 'none' : '';
-  const a = cfg.assists;
-  $('#p-assist').textContent = `· ABS ${a.abs || 'aus'} · TC ${a.tc || 'aus'} · ${a.autoShift ? 'Automatik' : 'Manuell'}`;
+  if (on) $('#p-resume').focus({ preventScroll: true });
 }
 addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !app.race && currentScreen() !== 'menu') return currentScreen() === 'lobby' ? undefined : back();
+  if (e.code === 'Escape' && $('#ov-settings').classList.contains('active')) return $('#ovs-close').click();
   if (e.code === 'Escape' && app.race && !$('#ov-results').classList.contains('active')) { setPause(!$('#ov-pause').classList.contains('active')); }
   // Pfeiltasten/Leertaste sollen im Rennen nicht scrollen
   if (app.race && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace'].includes(e.code)) e.preventDefault();
@@ -545,7 +548,7 @@ let net = null;
 function ensureNet() {
   if (!net) {
     net = new Net();
-    net.on('error', (m) => { toast(m.msg || 'Fehler'); $('#ol-status').textContent = m.msg || ''; });
+    net.on('error', (m) => { if (currentScreen() === 'online') codeError(m.msg || 'Das hat nicht geklappt.'); else toast(m.msg || 'Das hat nicht geklappt.'); });
     net.on('joined', (m) => {
       app.lobby = { code: m.code, hostId: null, players: [], settings: { ...cfg.race } };
       app.ready = false;
@@ -574,13 +577,21 @@ $('#ol-create').addEventListener('click', async () => {
   try { await ensureNet(); net.send({ t: 'create', name: cfg.name, choice: myChoice(), settings: cfg.race }); }
   catch (e) { $('#ol-status').textContent = e.message; }
 });
-$('#ol-join').addEventListener('click', () => joinCode($('#ol-code').value));
 $('#ol-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinCode(e.target.value); });
-$('#ol-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+// Sechstes Zeichen getippt oder Code eingefügt: gleich beitreten
+$('#ol-code').addEventListener('input', (e) => {
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  e.target.classList.remove('shake');
+  if (e.target.value.length === 6) joinCode(e.target.value);
+});
+function codeError(msg) {
+  $('#ol-status').textContent = msg;
+  const i = $('#ol-code'); i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake');
+}
 
 async function joinCode(code) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length !== 6) { $('#ol-status').textContent = 'Der Code hat 6 Zeichen.'; return; }
+  if (code.length !== 6) return codeError('Der Code hat 6 Zeichen.');
   $('#ol-status').textContent = 'Verbinde …';
   try { await ensureNet(); net.send({ t: 'join', code, name: cfg.name, choice: myChoice() }); }
   catch (e) { $('#ol-status').textContent = e.message; toast(e.message); }
@@ -596,31 +607,28 @@ function renderLobby() {
   $('#lobby-code').textContent = L.code;
   $('#lobby-link').value = inviteLink();
   const players = L.players || [];
-  $('#lobby-count').textContent = `${players.length}/10`;
+  $('#lobby-count').textContent = `${players.length} von 10`;
   $('#lobby-players').innerHTML = players.map(p => {
     const spec = getCar(p.car);
-    const tags = (p.id === L.hostId ? '<span class="tag host">HOST</span>' : '') + (p.inRace ? '<span class="tag">IM RENNEN</span>' : p.ready || p.id === L.hostId ? '<span class="tag ok">BEREIT</span>' : '<span class="tag">WARTET</span>');
-    return `<div class="pl"><i style="background:${p.color}"></i><div><b>${escapeHtml(p.name)}${p.id === net?.id ? ' (du)' : ''}</b><br><small>#${p.number} · ${escapeHtml(spec.name)}</small></div><span></span><span>${tags}</span></div>`;
+    const [cls, state] = p.inRace ? ['', 'Im Rennen'] : p.id === L.hostId ? ['', 'Host'] : p.ready ? ['ok', 'Bereit'] : ['', 'Wartet'];
+    return `<div class="pl">${thumb(spec.id)}<div><b>${escapeHtml(p.name)}${p.id === net?.id ? ' (du)' : ''}</b><small>#${p.number}, ${escapeHtml(spec.short)}</small></div><em class="${cls}">${state}</em></div>`;
   }).join('');
   const s = { ...cfg.race, ...(L.settings || {}) };
-  $('#lobby-hostnote').textContent = isHost ? '(du bist Host)' : '(legt der Host fest)';
-  const box = $('#lobby-opts');
-  box.innerHTML = optionsHtml(s, { online: true, editable: isHost });
-  if (isHost) bindOptions(box, s, (full) => {
-    cfg.race = { ...cfg.race, ...s }; save();
-    net.send({ t: 'settings', settings: s });
-    if (full) box.innerHTML = optionsHtml(s, { online: true, editable: true });
-  });
-  else { box.onclick = box.oninput = box.onchange = null; }
+  $('#lobby-hostnote').textContent = isHost ? '' : 'legt der Host fest';
+  const box = $('#lobby-opts'), key = isHost ? 'host' : JSON.stringify(s);
+  if (box.dataset.key !== L.code + key) {      // als Host nicht neu aufbauen, sonst springt der Regler beim Ziehen
+    box.dataset.key = L.code + key;
+    raceOptions(box, s, { online: true, locked: !isHost, onChange: (done) => { if (!done) return; cfg.race = { ...cfg.race, ...s }; save(); net.send({ t: 'settings', settings: s }); } });
+  }
   const others = players.filter(p => p.id !== L.hostId);
   const allReady = others.every(p => p.ready);
   const racing = L.state === 'race';
   $('#lobby-start').style.display = isHost ? '' : 'none';
   $('#lobby-start').disabled = !allReady || racing;
-  $('#lobby-start').textContent = racing ? 'Rennen läuft …' : allReady ? 'Rennen starten ›' : 'Warte auf Bereit …';
+  $('#lobby-start').textContent = racing ? 'Rennen läuft' : allReady ? 'Rennen starten' : 'Noch nicht alle bereit';
   $('#lobby-ready').style.display = isHost ? 'none' : '';
   $('#lobby-ready').classList.toggle('on', app.ready);
-  $('#lobby-ready').textContent = app.ready ? 'Bereit ✓' : 'Bereit';
+  $('#lobby-ready').textContent = app.ready ? 'Du bist bereit' : 'Bereit';
   const me = players.find(p => p.id === net?.id);
   if (me) showroomCar({ car: me.car, color: me.color, accent: me.accent, number: me.number });
 }
@@ -673,7 +681,6 @@ if (joinParam) {
   app.mode = 'online';
   go('online');
   $('#ol-code').value = joinParam.toUpperCase().slice(0, 6);
-  toast('Einladung erkannt – Auto wählen und beitreten');
   joinCode(joinParam);
 }
 // Für Entwickler-Konsole (keine Funktion im Spiel)

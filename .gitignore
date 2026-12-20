@@ -11,3 +11,4 @@ node_modules/
 # Rohdateien der Automodelle
 /models-raw/
 /*.svg
+tools/preview-sheet.webp

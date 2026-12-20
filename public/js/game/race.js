@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { RenderPose, pauseScale, normalBraking } from './presentation.js';
+import { TimeTrial } from './timeTrial.js';
 import { Vehicle } from '../physics/vehicle.js';
 import { collideCars, collideWalls } from '../physics/collisions.js';
 import { Post } from '../post.js';
@@ -39,6 +40,7 @@ export class Race {
     this.renderer = opts.renderer;
     this.track = opts.track;
     this.settings = opts.settings;
+    this.timeTrial = this.settings.mode === 'trial';
     this.net = opts.net || null;
     this.online = !!this.net;
     // Spieler-Einstellungen (Grafik, Ansicht, Ton); Verweis bleibt, damit Änderungen im Pausenmenü wirken
@@ -70,13 +72,15 @@ export class Race {
     const weak = this.gfx.preset === 'potato' || this.gfx.simpleMaterials;
     this.tireFx = new TireFx(this.scene, { marks: weak ? 1500 : 6000, smoke: !weak, night: this.settings.timeOfDay === 'night' });
     this.buildViews();
+    if (this.timeTrial) this.trial = new TimeTrial(this, this.locals[0]);
     if (this.online) this.bindNet();
 
     audio.setMix({ gears: this.prefs.sound.gears ?? .8, engine: this.prefs.sound.engine, effects: this.prefs.sound.effects, ui: this.prefs.sound.ui });
 
     // Startzeit
     const now = this.clock();
-    this.startTime = opts.startAt ?? (now + 5200);
+    this.startTime = this.timeTrial ? now : opts.startAt ?? (now + 5200);
+    if (this.timeTrial) { this.phase = 'race'; this.world.setStartLights(0); }
     this.loop = this.loop.bind(this);
   }
 
@@ -134,7 +138,7 @@ export class Race {
   buildCars(entries) {
     const tr = this.track;
     const level = BOT_LEVELS[this.settings.botLevel ?? 1];
-    const wear = [0, 1, 2.5, 5][this.settings.tireWear ?? 1];
+    const wear = this.timeTrial ? 0 : [0, 1, 2.5, 5][this.settings.tireWear ?? 1];
     entries.forEach((e, gridIdx) => {
       const spec = getCar(e.car);
       const g = this.gfx;
@@ -160,10 +164,11 @@ export class Race {
         car.body = car.remote;
       } else {
         const v = new Vehicle(spec);
-        const g = tr.gridSlot(gridIdx);
+        const g = this.timeTrial ? tr.pointAt(tr.wrapS(tr.length - 250), 0) : tr.gridSlot(gridIdx);
         v.reset(g.x, g.z, g.heading, tr);
+        if (this.timeTrial) car.prevS = v.trackS = tr.wrapS(tr.length - 250);
         v.wearRate = wear;
-        v.gear = 0; // Neutral bis zum Start
+        v.gear = this.timeTrial ? 1 : 0; // Neutral bis zum Start
         car.vehicle = v; car.body = v; car.renderPose = new RenderPose(v);
         if (e.kind === 'bot') {
           v.assists = { abs: 2, tc: 2, esc: 1 };
@@ -378,6 +383,7 @@ export class Race {
         if (c.service > 0) { v.input.throttle = 0; v.input.brake = 0; v.input.handbrake = 1; }   // Dauerbremse würde den Rückwärtsgang einlegen
         c.renderPose.capture(v);
         v.step(PHYS_DT, this.track);
+        if (this.trial) this.trial.validate();
       }
       // Kollisionen (jeden zweiten Schritt reicht für Stabilität und spart Zeit)
       if (steps % 2 === 0) {
@@ -422,7 +428,7 @@ export class Race {
     }
 
     // Rennende (offline)
-    if (!this.online && this.phase === 'race') {
+    if (!this.online && !this.timeTrial && this.phase === 'race') {
       const active = this.cars.filter(c => !c.gone);
       const allDone = active.every(c => c.finished);
       const humansDone = this.locals.every(c => c.finished);
@@ -462,7 +468,7 @@ export class Race {
     if (racing) {
       const prev = c.prevS;
       if (prev > L - 80 && s < 80) this.crossLine(c, rt);
-      else if (prev < 80 && s > L - 80) { c.sectorMask = 0; } // rückwärts über die Linie
+      else if (prev < 80 && s > L - 80) { c.sectorMask = 0; this.trial?.invalidate(); } // rückwärts über die Linie
       if (s > L / 3 && s < L / 3 + 150) c.sectorMask |= 1;
       if (s > 2 * L / 3 && s < 2 * L / 3 + 150 && (c.sectorMask & 1)) c.sectorMask |= 2;
       // Referenz für Delta-Anzeige (Zeit an Streckenpunkten der aktuellen Runde)
@@ -472,10 +478,11 @@ export class Race {
       }
     }
     c.prevS = s;
+    if (this.trial) this.trial.record(rt);
     c.progress = c.crossedStart ? c.lapsDone * L + s : (s > L / 2 ? s - L : s);
 
     // Box: Service
-    if (racing && c.inPit && c.service <= 0) {
+    if (!this.timeTrial && racing && c.inPit && c.service <= 0) {
       const box = c.pitBox;
       let ds = tr.wrapS(s - box.s); if (ds > L / 2) ds -= L;
       if (Math.abs(ds) < 3.2 && Math.abs(v.trackD - box.d) < 2.6 && Math.abs(v.speed) < 0.8 && !c.serviced) {
@@ -529,6 +536,7 @@ export class Race {
     }
     c._lastGear = v.gear;
     v.impact = 0;
+    if (this.trial && c.crossedStart && !this.trial.valid) c.hud?.sub('Runde ungültig · Nächste Runde zählt wieder');
   }
 
   isLastLap(c) {
@@ -536,6 +544,7 @@ export class Race {
   }
 
   crossLine(c, rt) {
+    if (this.trial) { this.trial.cross(rt); return; }
     if (!c.crossedStart) {
       c.crossedStart = true; c.sectorMask = 0; c.curRef = [];
       return;
@@ -601,6 +610,7 @@ export class Race {
   positionOf(c) { return this.order().indexOf(c) + 1; }
 
   resetCar(c, manual) {
+    this.trial?.invalidate();
     const v = c.vehicle, tr = this.track;
     // Auf die Ideallinie etwas zurück setzen
     const s = tr.wrapS(v.trackS - (manual ? 0 : 10));
@@ -656,6 +666,7 @@ export class Race {
     // HUD-Daten
     const order = this.order();
     const rt = this.raceTime();
+    this.trial?.render(rt);
     for (const view of this.views) {
       this.updateCamera(view, this.online ? dt : dt * this.timeScale);
       const c = view.car;
@@ -667,12 +678,13 @@ export class Race {
           const cur = c.curRef[k], ref = c.bestRef[k];
           if (cur !== undefined && ref !== undefined) delta = cur - ref;
         }
+        if (this.trial) delta = this.trial.delta(rt);
         c.hud.update(dt, {
           pos: order.indexOf(c) + 1, total: order.length,
           lap: c.lapsDone + 1, laps: this.settings.laps, mode: this.settings.mode,
           timeLeft: this.settings.minutes * 60000 - Math.max(0, rt),
           lapPart: c.crossedStart ? (v.trackS || 0) / this.track.length : 0,
-          lapTime: this.phase === 'race' || this.phase === 'done' ? (c.finished ? c.lastLap : rt - c.lapStart) : 0,
+          lapTime: this.timeTrial && !c.crossedStart ? 0 : this.phase === 'race' || this.phase === 'done' ? (c.finished ? c.lastLap : rt - c.lapStart) : 0,
           last: c.lastLap, best: c.bestLap, speed: v.speed, gear: v.gear, rpm: v.rpm,
           maxRpm: v.spec.phys.engine.limiter, shiftRpm: v.spec.phys.engine.shiftUp,
           tc: v.tcActive, abs: v.absActive, pit: v.pitLimiter, wear: v.tireWear, delta,
@@ -736,7 +748,7 @@ export class Race {
     const v = this.prefs.view, ct = this.container;
     ct.style.setProperty('--hud-scale', v.hudScale || 1);
     ct.classList.toggle('no-map', !v.minimap);
-    ct.classList.toggle('no-board', !v.leaderboard);
+    ct.classList.toggle('no-board', this.timeTrial || !v.leaderboard);
     if (this.gfx.showFps && !this.fpsEl) { this.fpsEl = document.createElement('div'); this.fpsEl.className = 'hud-fps'; ct.appendChild(this.fpsEl); }
     if (!this.gfx.showFps && this.fpsEl) { this.fpsEl.remove(); this.fpsEl = null; }
     if (this.lineMesh) {
@@ -931,6 +943,7 @@ export class Race {
 
   dispose() {
     this.disposed = true;
+    this.trial?.dispose();
     audio.setPaused(false);
     document.body.classList.remove('in-race');
     window.removeEventListener('resize', this._onResize);

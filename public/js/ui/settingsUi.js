@@ -38,6 +38,7 @@ function body(cfg, inRace) {
   if (currentTab === 'gfx') {
     return `
     <div class="group"><h3>Grafikstufe</h3>
+      ${row('Potato-Modus', onoff('gfx._potato'), 'Für alte Schul-PCs. Alles Schwere aus, ein Klick')}
       ${row('Voreinstellung', seg('gfx.preset', Object.entries(GFX_PRESETS).map(([k, p]) => [k, p.label])))}
       <p class="hint" data-gfx-hint></p>${inRace ? '<p class="hint">Einige Änderungen gelten ab dem nächsten Rennen.</p>' : ''}</div>
     <div class="group"><h3>Bild</h3>
@@ -110,7 +111,8 @@ function body(cfg, inRace) {
         <span>Zurücksetzen</span><span><kbd>R</kbd></span><span><kbd>Rücktaste</kbd></span>
         <span>Pause</span><span><kbd>Esc</kbd></span><span><kbd>Esc</kbd></span>
       </div>
-      <p class="hint">Gamepad: RT Gas · LT Bremse · Stick Lenken · A Handbremse · RB/LB Schalten · Y Kamera · X Rückblick · Select Zurücksetzen · Start Pause.</p></div>`;
+      <p class="hint">Gamepad: RT Gas · LT Bremse · Stick Lenken · A Handbremse · RB/LB Schalten · Y Kamera · X Rückblick · Select Zurücksetzen · Start Pause.</p></div>
+    <p class="credits">Streckenverläufe: TUMFTM racetrack-database (LGPL-3.0). Umgebung: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL). Höhen: Terrain Tiles (AWS). Oberflächen und Himmel: Poly Haven (CC0). Alle Sponsoren auf den Autos sind erfunden.</p>`;
 }
 
 const ASSIST_PRESETS = {
@@ -131,7 +133,7 @@ function assistPresetOf(a) {
 export function renderSettingsPanel(root, cfg, { onChange = () => {}, inRace = false } = {}) {
   root.innerHTML = `<nav class="tabs" aria-label="Bereiche">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}">${TAB_ICON[k]}<span>${l}</span></button>`).join('')}</nav><div class="tab-body"></div>`;
   const box = root.querySelector('.tab-body');
-  const read = (path) => path === 'gfx.preset' ? detectPreset(cfg.gfx) : path === 'assists._preset' ? assistPresetOf(cfg.assists) : get(cfg, path);
+  const read = (path) => path === 'gfx.preset' ? detectPreset(cfg.gfx) : path === 'gfx._potato' ? detectPreset(cfg.gfx) === 'potato' : path === 'assists._preset' ? assistPresetOf(cfg.assists) : get(cfg, path);
   const hint = () => {
     const p = detectPreset(cfg.gfx), el = box.querySelector('[data-gfx-hint]');
     if (el) el.textContent = p === 'custom' ? 'Einzelwerte angepasst.' : GFX_PRESETS[p].hint;
@@ -144,6 +146,7 @@ export function renderSettingsPanel(root, cfg, { onChange = () => {}, inRace = f
       read,
       write(path, v) {
         if (path === 'gfx.preset') applyPreset(cfg.gfx, v);
+        else if (path === 'gfx._potato') applyPreset(cfg.gfx, v ? 'potato' : 'medium');
         else if (path === 'assists._preset') Object.assign(cfg.assists, ASSIST_PRESETS[v]);
         else set(cfg, path, v);
         onChange(path, cfg); hint();

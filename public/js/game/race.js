@@ -86,7 +86,7 @@ export class Race {
   buildWorld() {
     const r = this.renderer;
     const profileCar = CARS[0];
-    this.world = buildTrackScene(this.track, { timeOfDay: this.settings.timeOfDay, gfx: this.gfx, profile: this.track.speedProfile(profileCar) });
+    this.world = buildTrackScene(this.track, { timeOfDay: this.settings.timeOfDay, gfx: this.gfx, profile: this.track.speedProfile(profileCar), assets: this.opts.assets });
     this.scene.add(this.world.group);
     this.scene.fog = this.world.fog;
     this.scene.background = new THREE.Color(this.world.background);
@@ -120,7 +120,7 @@ export class Race {
     // Boden mitspiegeln, sonst leuchtet die untere Wagenhälfte wie der Himmel
     const floorK = { day: 1.1, evening: 0.45, night: 0.03 }[this.settings.timeOfDay] ?? 1.1;
     const floor = new THREE.Mesh(new THREE.CircleGeometry(9000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1, 0.8).multiplyScalar(floorK), side: THREE.DoubleSide }));
-    floor.position.y = -4; envScene.add(floor);
+    floor.position.y = -60; envScene.add(floor);
     this.envRT = pm.fromScene(envScene, 0, 1, 30000);
     // Nur der Lack spiegelt die Umgebung; die Strecke bekommt ihr Licht von Sonne/Himmel-Licht
     const envK = { day: 0.16, evening: 0.3, night: 0.8 }[this.settings.timeOfDay] ?? 0.16;
@@ -137,8 +137,8 @@ export class Race {
     entries.forEach((e, gridIdx) => {
       const spec = getCar(e.car);
       const g = this.gfx;
-      const model = buildCarModel(spec, { color: e.color, accent: e.accent, number: e.number },
-        { detail: g.carDetail, own: e.kind === 'local', simple: g.simpleMaterials });
+      const model = buildCarModel(spec, { color: e.color, accent: e.accent, number: e.number, name: e.name, livery: e.livery },
+        { detail: g.carDetail, own: e.kind === 'local', simple: g.simpleMaterials, texture: g.simpleMaterials ? 512 : e.kind === 'local' ? 2048 : 1024 });
       model.root.traverse(o => { if (o.isMesh && o.castShadow) o.castShadow = g.shadows > 0; });
       model.setHeadlights(this.settings.timeOfDay !== 'day');
       this.scene.add(model.root);
@@ -190,7 +190,7 @@ export class Race {
     this.views = this.locals.map((car, i) => {
       const cam = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
       const view = { car, cam, pos: new THREE.Vector3(), look: new THREE.Vector3(), vel: new THREE.Vector3(), init: false, shake: 0, idx: i };
-      car.hud = new PlayerHud(this.container, { color: car.color });
+      car.hud = new PlayerHud(this.container, { plain: this.gfx.simpleMaterials });
       return view;
     });
     if (!this.views.length) {
@@ -378,7 +378,7 @@ export class Race {
       for (const c of simCars) {
         const v = c.vehicle;
         v.pitLimiter = this.track.inPitLimitZone(v.trackS, v.trackD);
-        if (c.service > 0) { v.input.throttle = 0; v.input.brake = 1; }
+        if (c.service > 0) { v.input.throttle = 0; v.input.brake = 0; v.input.handbrake = 1; }   // Dauerbremse würde den Rückwärtsgang einlegen
         v.step(PHYS_DT, this.track);
       }
       // Kollisionen (jeden zweiten Schritt reicht für Stabilität und spart Zeit)
@@ -666,6 +666,7 @@ export class Race {
           pos: order.indexOf(c) + 1, total: order.length,
           lap: c.lapsDone + 1, laps: this.settings.laps, mode: this.settings.mode,
           timeLeft: this.settings.minutes * 60000 - Math.max(0, rt),
+          lapPart: c.crossedStart ? (v.trackS || 0) / this.track.length : 0,
           lapTime: this.phase === 'race' || this.phase === 'done' ? (c.finished ? c.lastLap : rt - c.lapStart) : 0,
           last: c.lastLap, best: c.bestLap, speed: v.speed, gear: v.gear, rpm: v.rpm,
           maxRpm: v.spec.phys.engine.limiter, shiftRpm: v.spec.phys.engine.shiftUp,
@@ -682,11 +683,11 @@ export class Race {
       const leader = order[0];
       this.shared.updateBoard(order, this.locals.map(c => c.eid), (c, i) => {
         if (i === 0) return c.finished ? 'Ziel' : 'R' + Math.max(1, c.lapsDone + 1);
-        if (c.finished) return fmtTime(c.finishTime - (leader.finishTime || 0)).replace(/^0:/, '+');
+        if (c.finished) return fmtTime(c.finishTime - (leader.finishTime || 0)).replace(/^0:0?(?=\d)/, '+');
         const lapDiff = Math.floor((leader.progress - c.progress) / this.track.length);
         if (lapDiff >= 1) return '+' + lapDiff + ' R';
         const gap = (leader.progress - c.progress) / Math.max(20, c.speed || 40);
-        return '+' + gap.toFixed(1);
+        return '+' + Math.max(0, gap).toFixed(1);
       });
     }
     this.shared.update(this.cars, this.views.map(v => v.car.eid));
@@ -864,9 +865,7 @@ export class Race {
       if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
     } else {
       // Motorhaube / Stoßstange
-      const spec = c.spec.phys;
-      const local = mode === 2 ? new THREE.Vector3(0, 0.78 - spec.cgHeight + 0.42, 0.4) : new THREE.Vector3(0, 0.36 - spec.cgHeight + 0.42 - 0.3, spec.length * 0.5 - 0.6);
-      cam.position.copy(local.applyQuaternion(b.quat).add(b.pos));
+      cam.position.copy(mode === 2 ? c.model.bonnet : c.model.bumper).applyQuaternion(b.quat).add(b.pos);
       const lookDir = look ? fwd.clone().negate() : fwd;
       cam.up.copy(up);
       cam.lookAt(cam.position.clone().addScaledVector(lookDir, 20).addScaledVector(up, mode === 2 ? -0.6 : 0));

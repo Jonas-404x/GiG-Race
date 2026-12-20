@@ -11,29 +11,6 @@ export function canvasTexture(w, h, draw, data = false) {
   return texture;
 }
 
-export function surfaceMaps() {
-  const random = randomSeed(7163), size = 512;
-  const heights = new Float32Array(size * size);
-  for (let i = 0; i < heights.length; i++) heights[i] = random();
-  const image = (kind) => canvasTexture(size, size, g => {
-    const data = g.createImageData(size, size), pixels = data.data;
-    for (let i = 0; i < heights.length; i++) {
-      const v = heights[i], k = i * 4;
-      if (kind === 'normal') {
-        pixels[k] = 128 + (v - heights[(i + 1) % heights.length]) * 32;
-        pixels[k + 1] = 128 + (v - heights[(i + size) % heights.length]) * 32;
-        pixels[k + 2] = 252;
-      } else {
-        const c = kind === 'rough' ? 202 + v * 48 : 67 + v * 28;
-        pixels[k] = c; pixels[k + 1] = c + (kind === 'color' ? 1 : 0); pixels[k + 2] = c + (kind === 'color' ? 3 : 0);
-      }
-      pixels[k + 3] = 255;
-    }
-    g.putImageData(data, 0, 0);
-  }, kind !== 'color');
-  return { map: image('color'), normalMap: image('normal'), roughnessMap: image('rough') };
-}
-
 export function fenceMaterial() {
   const map = canvasTexture(128, 128, g => {
     g.clearRect(0, 0, 128, 128); g.strokeStyle = '#b7c3c6'; g.lineWidth = 1.3;
@@ -69,15 +46,3 @@ export function signMaterial(night) {
   return mat;
 }
 
-export function waveNormal() {
-  return canvasTexture(256, 256, g => {
-    const image = g.createImageData(256, 256);
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-      const k = (y * 256 + x) * 4;
-      image.data[k] = 128 + Math.cos(x * Math.PI / 32 + Math.sin(y * Math.PI / 32)) * 30;
-      image.data[k + 1] = 128 + Math.sin(y * Math.PI / 16 + x * Math.PI / 64) * 35;
-      image.data[k + 2] = 245; image.data[k + 3] = 255;
-    }
-    g.putImageData(image, 0, 0);
-  }, true);
-}

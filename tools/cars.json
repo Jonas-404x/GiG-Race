@@ -7,12 +7,17 @@
   "author": "MattDoesBlender",
   "url": "https://sketchfab.com/3d-models/ferrari-296-gt3-e6760847bb2d4b579d43cf916f348526",
   "yaw": -37.2,
-  "livery": "\\|mat_220$",
-  "steer": [
-   0.36,
-   0.76,
-   0.32
-  ]
+  "eye": [0.36, 0.9, -0.04],
+  "wheel": [
+   0.317,
+   0.659,
+   0.313,
+   0.17,
+   0.12,
+   0.08
+  ],
+  "lights": "mat_50$|Light_Cool",
+  "paint": "\\|mat_220$"
  },
  "huracan": {
   "file": "lamborghini.*gt3",
@@ -29,11 +34,16 @@
    "disc": "DiscBrake",
    "accent": "EXT_Decals"
   },
-  "steer": [
-   0.36,
-   0.72,
-   0.2
-  ]
+  "eye": [0.36, 0.9, -0.02],
+  "wheel": [
+   0.318,
+   0.635,
+   0.277,
+   0.165,
+   0.12,
+   0.08
+  ],
+  "lights": "EXT_Lights|REAR1|LED_BASE|Light_Strip"
  },
  "porsche992": {
   "file": "porsche.*gt3",
@@ -42,12 +52,17 @@
   "title": "2024 Porsche 992 GT3 R",
   "author": "Tyler_Dave",
   "url": "https://sketchfab.com/3d-models/2024-porsche-992-gt3-r-b76c9b2ae2d548c3869426eac4ab8a19",
-  "livery": "EXT_Carpaint",
-  "steer": [
-   0.36,
-   0.75,
-   0.12
-  ]
+  "eye": [0.36, 0.92, -0.12],
+  "wheel": [
+   0.291,
+   0.689,
+   0.195,
+   0.155,
+   0.115,
+   0.08
+  ],
+  "lights": "EXT_Emissive_Light",
+  "paint": "EXT_Carpaint"
  },
  "m4gt3": {
   "file": "bmw.*m4.*gt3",
@@ -63,10 +78,14 @@
    "tyre": "TYRE",
    "disc": "M4GT4_DISC"
   },
-  "steer": [
-   0.36,
-   0.79,
-   -0.02
+  "eye": [0.36, 0.94, -0.34],
+  "wheel": [
+   0.31,
+   0.833,
+   0.034,
+   0.165,
+   0.13,
+   0.09
   ]
  },
  "amg": {
@@ -76,12 +95,21 @@
   "title": "2020 Mercedes-AMG GT3 Evo (C190)",
   "author": "supercarmodels",
   "url": "https://sketchfab.com/3d-models/2020-mercedes-amg-gt3-evo-146766480dc348dbb95ec03c1bf33d0d",
-  "livery": "_Livery",
-  "steer": [
+  "eye": [
    0.36,
-   0.76,
-   -0.28
-  ]
+   0.97,
+   -0.68
+  ],
+  "wheel": [
+   0.407,
+   0.728,
+   -0.208,
+   0.19,
+   0.13,
+   0.09
+  ],
+  "lights": "GT3_Evo_Lights$",
+  "paint": "_Livery"
  },
  "r8": {
   "file": "audi.*r8",
@@ -90,12 +118,17 @@
   "title": "2019_audi_r8_lms_gt3",
   "author": "tangwang920",
   "url": "https://sketchfab.com/3d-models/2019-audi-r8-lms-gt3-b7741adaca2042c793ea99d894a5e24e",
-  "livery": "Paint_Material",
-  "steer": [
-   0.36,
-   0.73,
-   0.18
-  ]
+  "eye": [0.36, 0.9, -0.02],
+  "wheel": [
+   0.328,
+   0.69,
+   0.4,
+   0.165,
+   0.12,
+   0.09
+  ],
+  "lights": "LightA_Material",
+  "paint": "Paint_Material"
  },
  "mclaren720": {
   "file": "mclaren.*720",
@@ -105,11 +138,20 @@
   "author": "ddiaz-design",
   "url": "https://sketchfab.com/3d-models/2019-mclaren-720s-gt3-d5600ac3eed54b808ad3c154ca2c8f69",
   "paint": "2019Paint_Material",
-  "steer": [
+  "eye": [
    0.36,
-   0.71,
-   0.18
-  ]
+   0.92,
+   -0.22
+  ],
+  "wheel": [
+   0.273,
+   0.691,
+   0.373,
+   0.165,
+   0.12,
+   0.08
+  ],
+  "lights": "LightA_Material"
  },
  "vantage": {
   "file": "aston.*vantage",
@@ -118,11 +160,20 @@
   "title": "Aston Martin Vantage GT3",
   "author": "DesignStudioPoland",
   "url": "https://sketchfab.com/3d-models/aston-martin-vantage-gt3-fbd3494e950c40ecb536f1335296345d",
-  "livery": "_Livery",
-  "steer": [
+  "eye": [
    0.36,
-   0.76,
-   -0.18
-  ]
+   0.97,
+   -0.58
+  ],
+  "wheel": [
+   0.368,
+   0.746,
+   -0.109,
+   0.165,
+   0.12,
+   0.08
+  ],
+  "lights": "GT3_Lights$",
+  "paint": "_Livery"
  }
 }

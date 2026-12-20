@@ -24,33 +24,35 @@ const el = (tag, cls, parent, html) => {
 export class PlayerHud {
   constructor(root, opts = {}) {
     this.root = el('div', 'hud-player', root);
-    this.color = opts.color || '#f0723a';
-    // oben: Position + Runde
-    const top = el('div', 'hud-top', this.root);
-    this.posEl = el('div', 'hud-pos', top, '<b>1</b><span>/1</span>');
-    const lapBox = el('div', 'hud-lap', top);
-    this.lapEl = el('div', 'hud-lapnum', lapBox, 'Runde 1/5');
-    this.timeEl = el('div', 'hud-laptime', lapBox, '0:00.000');
-    this.lastEl = el('div', 'hud-lapsmall', lapBox, 'Letzte --:--.---');
-    this.bestEl = el('div', 'hud-lapsmall', lapBox, 'Beste --:--.---');
-    // unten rechts: Tacho
-    const dash = el('div', 'hud-dash', this.root);
-    // Drehzahl als Bogen über 270°, Ganganzeige und Tempo in der Mitte
-    dash.insertAdjacentHTML('beforeend', `<svg class="hud-arc" viewBox="0 0 236 236"><circle class="bg" cx="118" cy="118" r="104" pathLength="360" stroke-dasharray="270 360"/><circle class="red" cx="118" cy="118" r="104" pathLength="360"/><circle class="rpm" cx="118" cy="118" r="104" pathLength="360" stroke-dasharray="0 360"/></svg>`);
-    this.dash = dash;
-    this.redArc = dash.querySelector('.red'); this.rpmArc = dash.querySelector('.rpm');
-    this.gearEl = el('div', 'hud-gear', dash, 'N');
-    this.speedEl = el('div', 'hud-speed', dash, '0');
-    this.unitEl = el('div', 'hud-unit', dash, 'km/h');
-    const ped = el('div', 'hud-pedals', dash);
-    this.brakeEl = el('i', '', ped); this.gasEl = el('i', '', ped);
+    this.plain = !!opts.plain;                             // schwache PCs: kein Verlaufsbild
+    // oben rechts: Position, Runde, Zeiten, Sektoren
+    const top = el('div', 'hud-top', this.root), head = el('div', 'hud-head', top);
+    this.posEl = el('div', 'hud-pos', head, '<b>1</b><span>/1</span>');
+    this.lapEl = el('div', 'hud-lapnum', head, 'Runde 1/5');
+    this.timeEl = el('div', 'hud-laptime', top, '0:00.000');
+    const secs = el('div', 'hud-sec', top);
+    this.secEls = [0, 1, 2].map(() => el('span', '', secs));
+    const small = (t) => el('b', '', el('div', 'hud-lapsmall', top, t), '--:--.---');
+    this.lastEl = small('Letzte'); this.bestEl = small('Beste');
+    this.sec = { at: 0, start: 0, best: [], lap: 0 };
+    // unten rechts: Lenkrad-Display mit Schaltleuchten
+    const dash = this.dash = el('div', 'hud-dash', this.root);
+    const leds = el('div', 'hud-leds', dash); this.leds = Array.from({ length: 12 }, () => el('i', '', leds));
+    const main = el('div', 'hud-main', dash), spd = el('div', 'hud-num', main);
+    this.speedEl = el('b', '', spd, '0'); this.unitEl = el('span', '', spd, 'km/h');
+    this.gearEl = el('div', 'hud-gear', main, 'N');
+    const rpm = el('div', 'hud-num r', main); this.rpmEl = el('b', '', rpm, '0'); el('span', '', rpm, 'U/min');
+    const ped = el('div', 'hud-ped', dash);
+    this.trace = el('canvas', 'hud-trace', ped); this.trace.width = 200; this.trace.height = 40;
+    this.tg = this.trace.getContext('2d'); this.tt = 0;
+    const bars = el('div', 'hud-bars', ped); this.brakeEl = el('i', '', bars); this.gasEl = el('i', '', bars);
     const flags = el('div', 'hud-flags', dash);
     this.tcEl = el('span', 'hud-flag', flags, 'TC');
     this.absEl = el('span', 'hud-flag', flags, 'ABS');
     this.escEl = el('span', 'hud-flag', flags, 'ESC');
-    this.brkEl = el('span', 'hud-flag brk', flags, 'Bremsen');
-    this.limEl = el('span', 'hud-flag lim', flags, 'Box');
+    this.limEl = el('span', 'hud-flag lim', flags, 'PIT');
     this.wearEl = el('span', 'hud-flag wear', flags, 'Reifen 100 %');
+    this.brkEl = el('div', 'hud-brake', this.root, 'Bremsen');
     // Mitte: Meldungen
     this.msgEl = el('div', 'hud-msg', this.root);
     this.subEl = el('div', 'hud-sub', this.root);
@@ -80,18 +82,19 @@ export class PlayerHud {
       : `Runde ${Math.min(d.lap, d.laps)}/${d.laps}`;
     this.set('lap', this.lapEl, lapTxt);
     this.set('time', this.timeEl, fmtTime(d.lapTime));
-    this.set('lastl', this.lastEl, 'Letzte ' + fmtTime(d.last));
-    this.set('best', this.bestEl, 'Beste ' + fmtTime(d.best));
+    this.set('lastl', this.lastEl, fmtTime(d.last));
+    this.set('best', this.bestEl, fmtTime(d.best));
     const mph = d.units === 'mph';
     this.set('unit', this.unitEl, mph ? 'mph' : 'km/h');
     this.set('spd', this.speedEl, String(Math.round(Math.abs(d.speed) * (mph ? 2.23694 : 3.6))));
     this.set('gear', this.gearEl, d.gear === -1 ? 'R' : d.gear === 0 ? 'N' : String(d.gear));
-    const r = Math.max(0, Math.min(1, d.rpm / d.maxRpm));
-    const rr = Math.round(r * 200) / 200;
-    if (this.last.rpm !== rr) { this.rpmArc.setAttribute('stroke-dasharray', `${(rr * 270).toFixed(1)} 360`); this.last.rpm = rr; }
-    const red = Math.round(Math.min(1, d.shiftRpm / d.maxRpm) * 270);
-    if (this.last.red !== red) { this.redArc.setAttribute('stroke-dasharray', `0 ${red} ${270 - red} 360`); this.last.red = red; }
-    // Schaltpunkt: Bogen färbt sich, am Begrenzer blinkt er
+    this.set('rpm', this.rpmEl, String(Math.round(d.rpm / 50) * 50));
+    // Schaltleuchten: füllen sich auf den letzten 35 % bis zum Schaltpunkt
+    const n = Math.max(0, Math.min(12, Math.round((d.rpm / d.shiftRpm - 0.65) / 0.35 * 12)));
+    if (this.last.leds !== n) { this.leds.forEach((l, i) => l.classList.toggle('on', i < n)); this.last.leds = n; }
+    this.sectors(d);
+    this.drawTrace(dt, d);
+    // Schaltpunkt: Gang färbt sich, am Begrenzer blinkt die Leiste blau
     const near = d.rpm >= d.shiftRpm * 0.93, flash = d.rpm >= d.shiftRpm * 0.995 && performance.now() % 160 < 80;
     this.dash.classList.toggle('shift', near); this.dash.classList.toggle('flash', flash);
     for (const [k, e, v] of [['gas', this.gasEl, d.throttle], ['brk', this.brakeEl, d.brake]]) {
@@ -108,9 +111,41 @@ export class PlayerHud {
     this.wearEl.classList.toggle('bad', wear < 45);
     if (d.delta !== null && d.delta !== undefined && Number.isFinite(d.delta)) {
       this.set('delta', this.deltaEl, fmtDelta(d.delta));
+      this.deltaEl.style.setProperty('--d', Math.min(1, Math.abs(d.delta) / 2000).toFixed(2));
       this.deltaEl.className = 'hud-delta show ' + (d.delta <= 0 ? 'good' : 'bad');
     } else if (this.last.delta !== '') { this.deltaEl.className = 'hud-delta'; this.last.delta = ''; }
     if (this.msgTimer > 0) { this.msgTimer -= dt * 1000; if (this.msgTimer <= 0) this.msgEl.className = 'hud-msg'; }
+  }
+
+  /** Drei gleich lange Sektoren: lila = erste Bestmarke, grün = schneller als zuvor, gelb = langsamer */
+  sectors(d) {
+    const S = this.sec, at = Math.min(2, Math.floor((d.lapPart || 0) * 3));
+    const close = (i, t) => {
+      const ms = t - S.start; S.start = t;
+      if (ms < 1000) return;
+      const old = S.best[i], faster = !old || ms < old;
+      if (faster) S.best[i] = ms;
+      this.secEls[i].textContent = (ms / 1000).toFixed(2); this.secEls[i].className = faster ? (old ? 'fast' : 'best') : 'slow';
+    };
+    if (d.lap !== S.lap) {                                 // neue Runde: letzter Sektor aus der Rundenzeit
+      if (S.lap && d.last > 0 && S.at === 2) close(2, d.last);
+      Object.assign(S, { lap: d.lap, at: 0, start: 0, fresh: true });
+    } else if (at === S.at + 1 && d.lapTime > 0) {
+      if (S.fresh) { for (const e of this.secEls) { e.textContent = ''; e.className = ''; } S.fresh = false; }
+      close(S.at, d.lapTime); S.at = at;
+    }
+  }
+
+  /** Verlauf von Gas (grün) und Bremse (rot) */
+  drawTrace(dt, d) {
+    if (this.plain) return;
+    this.tt += dt; if (this.tt < 1 / 30) return; this.tt = 0;
+    const g = this.tg, w = 200, h = 40;
+    g.globalCompositeOperation = 'copy'; g.drawImage(this.trace, -2, 0); g.globalCompositeOperation = 'source-over';
+    const y = (v) => h - 2 - (v || 0) * (h - 4), L = this.lastIn || [0, 0];
+    g.lineWidth = 2;
+    for (const [i, v, c] of [[0, d.throttle, '#3bd37f'], [1, d.brake, '#ff3b2c']]) { g.strokeStyle = c; g.beginPath(); g.moveTo(w - 3, y(L[i])); g.lineTo(w - 1, y(v)); g.stroke(); }
+    this.lastIn = [d.throttle, d.brake];
   }
 
   setRect(x, y, w, h) {
@@ -150,7 +185,7 @@ export class SharedHud {
     path(); bg.strokeStyle = 'rgba(255,255,255,0.9)'; bg.lineWidth = 3.2; bg.stroke();
     // Start/Ziel
     const s0 = t.p[0];
-    bg.strokeStyle = '#f0723a'; bg.lineWidth = 3;
+    bg.strokeStyle = '#ff6a1a'; bg.lineWidth = 3;
     bg.beginPath(); bg.moveTo(X(s0.x - s0.rx * 9), Z(s0.z - s0.rz * 9)); bg.lineTo(X(s0.x + s0.rx * 9), Z(s0.z + s0.rz * 9)); bg.stroke();
     this.base = base;
     this.X = X; this.Z = Z;

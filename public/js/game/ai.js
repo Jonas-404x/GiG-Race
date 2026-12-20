@@ -53,11 +53,13 @@ export class BotDriver {
       const pit = tr.pit;
       const box = this.car.pitBox;
       const inLane = tr.inRange(s, pit.entryS + 60, pit.exitS - 60);
-      let d = pit.side * (inLane ? pit.fastD : tr.roadHalf * 0.4);
+      // Der Ein- und Ausfahrt folgen: so weit außen, wie der Asphalt dort schon reicht
+      const near = tr.inRange(tr.wrapS(sAhead), pit.entryS, pit.exitS);
+      const lane = pit.side * (near ? Math.min(pit.fastD, tr.pitEdge(tr.wrapS(sAhead)) - 1.6) : tr.roadHalf * 0.4);
+      let d = lane;
       // zum Boxenplatz abbiegen
       const toBox = tr.wrapS(box.s - s);
       if (this.pitPhase === 1 && toBox < 45) d = box.d;
-      if (this.pitPhase === 3) d = pit.side * (inLane ? pit.fastD : tr.roadHalf * 0.4);
       const p = tr.pointAt(sAhead, d);
       tx = p.x; tz = p.z;
       targetSpeed = Math.min(this.profile[idxNow] * skillF, inLane || tr.inRange(s, pit.entryS, pit.exitS) ? 21 : 40);
@@ -141,7 +143,7 @@ export class BotDriver {
       this.steer = -Math.sign(alpha || 1) * 0.8;
     }
     const surf = v.surfaceCenter;
-    if (surf === 2 || surf === 3 || Math.abs(v.trackD) > tr.roadHalf + 6) this.offTrackT += dt; else this.offTrackT = 0;
+    if (surf === 2 || surf === 3 || this.pitPhase === 0 && Math.abs(v.trackD) > tr.roadHalf + 6) this.offTrackT += dt; else this.offTrackT = 0;
 
     inp.throttle = thr;
     inp.brake = brk;

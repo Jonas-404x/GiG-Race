@@ -6,8 +6,8 @@
 /** Grafikstufen. potato = läuft auch auf sehr alten Schul-PCs (Onboard-Grafik). */
 export const GFX_PRESETS = {
   potato: {
-    label: 'Extrem-Leistung', hint: 'Für sehr alte PCs/Schul-PCs: halbe Auflösung, einfache Materialien, keine Schatten, kein Himmel-Shader.',
-    renderScale: 0.5, maxDpr: 1, antialias: false, shadows: 0, trees: 0, terrain: 24, details: false,
+    label: 'Potato', hint: 'Für alte Schul-PCs: halbe Auflösung, kleine Texturen, leichte Autos, keine Schatten, wenig Bäume.',
+    renderScale: 0.5, maxDpr: 1, antialias: false, shadows: 0, trees: 0.12, terrain: 24, details: false,
     carDetail: 0, interior: false, reflections: false, simpleMaterials: true, sky: false, post: false, drawDist: 900, fpsCap: 60
   },
   low: {
@@ -85,6 +85,16 @@ export function applyPreset(gfx, name) {
 export function detectPreset(gfx) {
   for (const [name, p] of Object.entries(GFX_PRESETS)) if (GFX_KEYS.every(k => p[k] === gfx[k])) return name;
   return 'custom';
+}
+/** Erster Start: schwache Grafik am Namen erkennen (Software-Grafik, alte Onboard-Chips) */
+export function guessPreset(gl) {
+  let name = '';
+  try { const x = gl.getExtension('WEBGL_debug_renderer_info'); name = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { /* verborgen */ }
+  const cores = navigator.hardwareConcurrency || 4, ram = navigator.deviceMemory || 8;
+  if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 'potato';
+  if (/intel.*(hd graphics|gma)|mali-[t4]|adreno.*[345]\d\d\b|radeon.*r[2-5]\b/i.test(name)) return ram <= 4 || cores <= 4 ? 'potato' : 'low';
+  if (/intel/i.test(name) || ram <= 4) return 'low';
+  return 'medium';
 }
 /** Grober Qualitätsindex für ältere Stellen im Code (0 niedrig … 2 hoch) */
 export function qualityIndex(gfx) {

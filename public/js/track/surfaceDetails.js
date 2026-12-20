@@ -3,8 +3,8 @@ import { randomSeed } from './sceneryPlan.js';
 
 export function addSurfaceDetails(track, ribbon, addStatic, profile) {
   const p = track.p, rh = track.roadHalf, random = randomSeed(9031);
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x202225, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  const patches = new THREE.MeshStandardMaterial({ color: 0x45484b, roughness: 0.83, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.9, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const patches = new THREE.MeshStandardMaterial({ color: 0x2e3033, roughness: 0.8, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   for (let i = 0; i < track.n - 8; i += 29) {
     const d = (random() - 0.5) * rh, length = 2 + Math.floor(random() * 5), width = 0.5 + random() * 1.4;
@@ -25,13 +25,6 @@ export function addSurfaceDetails(track, ribbon, addStatic, profile) {
     addStatic(paint, ribbon(track, {
       dA: () => side * (rh + 1.35), dB: () => side * (rh + 2.15), heightFn: () => 0.012,
       include: i => !pitSide(i) && (side > 0 ? p[i].curbR : p[i].curbL), colorFn: () => [0.08, 0.38, 0.21]
-    }));
-    // Schnelle Außenkurven: asphaltierter Auslauf mit farbigen diagonalen Streifen.
-    addStatic(paint, ribbon(track, {
-      dA: () => side * (rh + 2.2), dB: i => side * Math.min(rh + 9, (side > 0 ? p[i].wallR : p[i].wallL) - 1),
-      lat: 4, heightFn: () => 0.014,
-      include: i => !pitSide(i) && p[i].k * side < -0.006 && Math.abs(p[i].k) < 0.014 && !(side > 0 ? p[i].gravelR : p[i].gravelL),
-      colorFn: (i, t) => (Math.floor(i / 2 + t * 3) % 4 === 0) ? [0.16, 0.4, 0.65] : [0.17, 0.18, 0.19]
     }));
   }
   // Lose Gummimurmel: kleine Dreiecke am Rand, ein gemeinsamer Draw Call.

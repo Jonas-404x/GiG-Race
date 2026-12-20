@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifyMaterials, syncEmissive } from '../gfxUtil.js';
+import { acquireLivery, wrapPaint } from './livery.js';
 
 let loader = null;
 function getLoader() {
@@ -56,8 +57,8 @@ function roleMats() {
     lamp_fog: std({ color: 0x8a1410, roughness: 0.3 })
   });
 }
-const IS_TAIL = /lamp_tail|ligt_red|glass_?-?_?ext-?red|glass_-_red|taillight|rear_?light|brake_?light|^tail/i;
-const IS_HEAD = /lamp_head|headlamp_bulb|headlight_(bulb|led)|^head$/i;
+const IS_TAIL = /lamp_tail|ligt_red|glass_?-?_?ext-?red|glass_-_red|taillight|rear_?light|brake_?light|^tail|^k_glow/i;
+const IS_HEAD = /lamp_head|headlamp_bulb|headlight_(bulb|led)|^head$|^k_hglow/i;
 
 /* ------------------------------------------------------------------ Laden */
 const cache = new Map();             // "id|fassung" → Promise; fertige Daten in ready
@@ -71,6 +72,9 @@ const _hsl = {};
 function pack(list, id) {
   const plain = { metal: [], matt: [] }, out = [];
   for (const { role, geo, mat } of list) {
+    if (id === 'porsche992' && /^k_(EXT|INT)_BANNER$/i.test(role)) continue;                               // Schriftzug auf der Scheibe, nahm im Cockpit die Sicht
+    if (id === 'ferrari296' && role === 'k_mat_73') continue;                                              // Startnummer 54 des Originals
+    if (/^k_phong/.test(role)) { out.push({ role: 'paint', geo, mat: null }); continue; }   // Werksdekor des McLaren: in Wagenfarbe
     const free = role.startsWith('k_') && !mat.map && !mat.normalMap && !mat.transparent && !mat.emissiveMap
       && mat.emissive.getHex() === 0 && !IS_TAIL.test(role) && !IS_HEAD.test(role);
     if (!free) { out.push({ role, geo, mat }); continue; }
@@ -119,6 +123,25 @@ function digest(gltf, id) {
   return parts;
 }
 
+/** Freie Kameraplätze aus der Karosserie messen: Nase (Stoßstange) und höchster Punkt der Haube (Motorhaube) */
+const spots = new Map();
+function bodySpots(id, parts, info) {
+  if (spots.has(id)) return spots.get(id);
+  const from = info.wheels.f.z - 0.25; let nose = 0, top = 0.6;
+  for (const e of parts.body) {
+    const a = e.geo.attributes.position;
+    for (let i = 0; i < a.count; i++) {
+      const z = a.getZ(i); if (z > nose) nose = z;
+      if (z > from && Math.abs(a.getX(i)) < 0.55) top = Math.max(top, a.getY(i));
+    }
+  }
+  const s = { nose, top, from }; spots.set(id, s); return s;
+}
+
+const FINISH = {                      // Lackarten: [Rauheit, Metall, Klarlack, Rauheit Klarlack, Spiegelung]
+  gloss: [0.32, 0.15, 1, 0.04, 1], metallic: [0.28, 0.65, 1, 0.05, 1.05], satin: [0.42, 0.35, 0.35, 0.35, 0.8], matt: [0.72, 0.1, 0, 1, 0.45], chrome: [0.08, 1, 0.5, 0.02, 1.35]
+};
+
 function loadVariant(id, v) {
   const key = id + '|' + v;
   if (!cache.has(key)) {
@@ -157,21 +180,39 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
   const zShift = a - info.wheels.f.z;
   const drop = ['f', 'r'].reduce((s, k) => s + ((info.wheels[k].y - (info.wheels[k].was ?? info.wheels[k].y)) / 2 || 0), 0);
 
-  const R = roleMats();
+  const R = roleMats(), fin = FINISH[livery.livery?.fin] || FINISH.gloss;
   const own = {                                          // gehört nur diesem Auto
-    paint: reg(new THREE.MeshPhysicalMaterial({ color: livery.color || spec.defaultColor, roughness: 0.32, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, side: DS }), 1),
+    paint: reg(new THREE.MeshPhysicalMaterial({ color: livery.color || spec.defaultColor, roughness: fin[0], metalness: fin[1], clearcoat: fin[2], clearcoatRoughness: fin[3], side: DS }), fin[4]),
     rim: std({ color: spec.rimColor || 0x2a2c30, roughness: 0.3, metalness: 0.85 }),
     accent: std({ color: livery.accent || spec.defaultAccent, roughness: 0.35, metalness: 0.1 }, 0.8),
     caliper: std({ color: livery.accent || spec.defaultAccent, roughness: 0.4 }, 0.6),
-    tail: std({ color: 0x5a0604, emissive: 0xff1a0e, emissiveIntensity: 0.5, roughness: 0.25 }),
+    tail: std({ color: 0x5a0604, emissive: new THREE.Color(1, 0.004, 0.002), emissiveIntensity: 0.1, roughness: 0.25 }),
     head: std({ color: 0xe6edf5, emissive: 0xdfeeff, emissiveIntensity: 0.5, roughness: 0.12 }),
     pack_matt: std({ vertexColors: true, roughness: 0.6, metalness: 0.1 }, 0.6),
     pack_metal: std({ vertexColors: true, roughness: 0.32, metalness: 0.85 })
   };
   own.bonnet = own.boot = own.paint;
-  // Teamlackierung bleibt, solange die Serienfarbe gewählt ist; jede andere Farbe lackiert das Auto um
-  const stock = !livery.color || livery.color.toLowerCase() === spec.defaultColor.toLowerCase();
-  const matOf = (e) => e.role === 'livery' ? (stock ? e.mat : own.paint) : IS_TAIL.test(e.role) ? own.tail : IS_HEAD.test(e.role) ? own.head : own[e.role] || R[e.role] || e.mat;
+  // Eigenes Design: eine Textur je Auto, vom Shader auf Seiten und Oberseite verteilt
+  const wrap = livery.livery && acquireLivery(THREE, livery.livery, { number: livery.number, driver: livery.name, wheels: info.wheels }, opts.texture || 2048);
+  if (wrap) wrapPaint(own.paint, { uLiv: { value: wrap.texture }, uLivOn: { value: 1 } }, 0);
+  // Leuchten mit eigener Textur behalten ihr Bild und leuchten in dessen Muster
+  const lamps = new Map();
+  const lampOf = (e) => {
+    const k = e.role + e.mat.uuid;
+    if (!lamps.has(k)) {
+      const m = reg(e.mat.clone(), 0.9), tail = e.role === 'tail_tex';
+      m.alphaTest = 0; m.transparent = false;             // manche Lampenbilder haben Löcher im Alphakanal
+      m.emissiveMap = m.map; m.emissive = tail ? new THREE.Color(1, 0.004, 0.002) : new THREE.Color(0xeaf2ff);
+      // Lampenbilder sind ausgeschaltet gemalt und oft dunkel: Helligkeit als Maske, nicht als Farbe nehmen
+      m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'vec4 lampTex = texture2D( emissiveMap, vEmissiveMapUv ); totalEmissiveRadiance *= ' + (tail ? 'max( .3, max( smoothstep( .004, .025, lampTex.r - max( lampTex.g, lampTex.b ) ), smoothstep( .02, .12, lampTex.r ) ) )' : 'smoothstep( .012, .08, max( lampTex.r, max( lampTex.g, lampTex.b ) ) )') + ';'); };
+      m.customProgramCacheKey = () => 'lampe' + tail;
+      if (tail) m.color.setRGB(0.6, 0.1, 0.09);
+      m.emissiveIntensity = 0; m.userData.tail = tail;
+      lamps.set(k, m); own['lamp' + lamps.size] = m;
+    }
+    return lamps.get(k);
+  };
+  const matOf = (e) => /_tex$/.test(e.role) && e.mat?.map ? lampOf(e) : e.role === 'tail_tex' ? own.tail : e.role === 'head_tex' ? own.head : e.role === 'livery' ? own.paint : IS_TAIL.test(e.role) ? own.tail : IS_HEAD.test(e.role) ? own.head : own[e.role] || R[e.role] || e.mat;
   const panes = []; let inside = false;
   const fill = (group, list = []) => {
     for (const e of list) {
@@ -216,7 +257,7 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
 
   let eye = null;
   if (opts.own !== false && info.pivots.steer) {
-    const s = info.pivots.steer, e = spec.eye || [s[0], s[1] + 0.21, s[2] - 0.4];
+    const s = info.pivots.steer, e = info.eye ? [s[0], info.eye[1], info.eye[2]] : spec.eye || [s[0], s[1] + 0.21, s[2] - 0.4];
     eye = new THREE.Vector3(e[0], e[1] + drop - p.cgHeight, e[2] + zShift);
   }
   const axis = info.steer ? new THREE.Vector3(...info.steer).normalize() : null;
@@ -226,11 +267,20 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
     _q.setFromAxisAngle(axis, Math.max(-2.6, Math.min(2.6, s * 10)));
     if (levels[0].steer) levels[0].steer.quaternion.copy(_q);
   };
-  const brakeLight = (on) => { own.tail.emissiveIntensity = on ? 4.5 : 0.5; };
+  let lit = false, braking = null;
+  const glow = () => {
+    own.tail.emissiveIntensity = braking ? 1.7 : lit ? 0.7 : 0.08; own.head.emissiveIntensity = lit ? 4.5 : 0.35;
+    for (const m of lamps.values()) m.emissiveIntensity = m.userData.tail ? (braking ? 1.9 : lit ? 0.7 : 0.06) : lit ? 5 : 0.25;
+  };
+  const brakeLight = (on) => { if (on !== braking) { braking = on; glow(); } };
+  brakeLight(false);
+  // Kameras auf Haube und Stoßstange: aus der Form gemessen, sonst steckt man bei manchen Autos in der Karosserie
+  const spot = bodySpots(spec.id, near, info), lift = drop - p.cgHeight;
+  const bonnet = new THREE.Vector3(0, spot.top + 0.16 + lift, spot.from + zShift), bumper = new THREE.Vector3(0, 0.5 + lift, spot.nose + 0.06 + zShift);
   const rest = [0, 1, 2, 3].map(i => info.wheels[i < 2 ? 'f' : 'r'].r - p.cgHeight);
 
   const model = {
-    root, brakeMat: own.tail, headMat: own.head, eye, hasCockpit: !!eye,
+    root, brakeMat: own.tail, headMat: own.head, eye, bonnet, bumper, hasCockpit: !!eye,
     syncFromVehicle(v) {
       root.position.copy(v.pos); root.quaternion.copy(v.quat);
       for (let i = 0; i < 4; i++) {
@@ -248,12 +298,12 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
     },
     /** Cockpitkamera: Scheiben ausblenden, sonst liegt ihr Spiegelschleier über dem ganzen Bild */
     setCockpit(on) { if (on !== inside) { inside = on; for (const m of panes) m.visible = !on; } },
-    setHeadlights(on) { own.head.emissiveIntensity = on ? 4 : 0.5; },
-    dispose() { for (const m of new Set(Object.values(own))) { carMats.delete(m); m.dispose(); } }   // Netze und Texturen bleiben im Zwischenspeicher
+    setHeadlights(on) { if (on !== lit) { lit = on; glow(); } },
+    dispose() { wrap?.release(); for (const m of new Set(Object.values(own))) { carMats.delete(m); m.dispose(); } }   // Netze und Texturen bleiben im Zwischenspeicher
   };
   if (opts.simple) {
     simplifyMaterials(root);
-    const sync = () => { syncEmissive(own.tail); syncEmissive(own.head); };
+    const sync = () => { for (const m of [own.tail, own.head, ...lamps.values()]) syncEmissive(m); };
     for (const k of ['syncFromVehicle', 'syncSimple', 'setHeadlights']) { const f = model[k]; model[k] = (...x) => { f(...x); sync(); }; }
   }
   return model;

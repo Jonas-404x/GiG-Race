@@ -7,7 +7,7 @@ import { collideCars, collideWalls } from '../public/js/physics/collisions.js';
 import { CARS } from '../public/js/cars/specs.js';
 import { BotDriver } from '../public/js/game/ai.js';
 
-const id = process.argv[2] || 'valle';
+const id = process.argv[2] || 'nuerburgring';
 const SECS = +(process.argv[3] || 300);
 const NCARS = +(process.argv[4] || 8);
 const track = new Track(TRACKS.find(t => t.id === id));

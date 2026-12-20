@@ -91,6 +91,7 @@ print("RÄDER", json.dumps(hub))
 glassR = rx("glass", r"glass|window|windscreen|windshield|vidro|vetro|verre")
 paintR, tailR, headR, calR = rx("paint"), rx("tail", r"tail_?li|rear_?li|brake_?li|stop_?li|red_?glass"), rx("head", r"head_?li(ght)?_?(bulb|led|emis)"), rx("caliper", r"calip")
 opaque = rx("opaque")
+lightR = rx("lights")                            # Lampen mit Textur: vordere und hintere Flächen werden getrennt leuchten
 liveryR, extra = rx("livery"), {k: re.compile(v, re.I) for k, v in cfg.get("roles", {}).items()}
 roles = {}
 def bsdf(m):
@@ -117,6 +118,7 @@ def role(o, m):
     return None
 made = {}
 def use(o, m):
+    if lightR and lightR.search(tag(o, m)): return m      # wird unten nach vorn/hinten geteilt
     r = role(o, m)
     if r == "tail" and m and bsdf(m) and bsdf(m).inputs["Base Color"].links:   # Textur behalten
         r = None
@@ -129,6 +131,18 @@ def use(o, m):
         m.name = "k_" + m.name
     return m
 
+def lamps(c, m, i):
+    """Lampenwerkstoff in head_tex (Nase) und tail_tex (Heck) teilen"""
+    for name, front in (("head_tex", True), ("tail_tex", False)):
+        key = (name, m.name)
+        if key not in made:
+            made[key] = m.copy(); made[key].name = name
+        c.materials.append(made[key]); j = len(c.materials) - 1
+        for p in c.polygons:
+            if p.material_index == i and (p.center.y < 0) == front: p.material_index = j
+
+# ---------- Lenkrad: alle Stücke, die ganz in der Box [links, hoch, vorn, halbe Breite, halbe Höhe, halbe Tiefe] liegen
+sw = cfg.get("wheel")
 # ---------- Zerlegen: Karosserie, Räder, Bremssättel
 nodes = {}
 for o, pl, ids, mn, mx in data:
@@ -143,9 +157,12 @@ for o, pl, ids, mn, mx in data:
             where[hit] = (1 + j) if keep else 9
             if calR.search(tag(o, o.data.materials[0] if o.data.materials else None)):
                 where[hit & keep] = 3 + j if keep else 9
+    if sw:
+        lo_, hi_ = (sw[0] - sw[3], -sw[2] - sw[5], sw[1] - sw[4]), (sw[0] + sw[3], -sw[2] + sw[5], sw[1] + sw[4])
+        where[(mn > lo_).all(1) & (mx < hi_).all(1)] = 5
     poly = where[np.searchsorted(ids, pl)]
     mats = [use(o, m) for m in o.data.materials] or [None]
-    for v, name in ((0, "body"), (1, "wheel_f"), (2, "wheel_r"), (3, "brake_f"), (4, "brake_r")):
+    for v, name in ((0, "body"), (1, "wheel_f"), (2, "wheel_r"), (3, "brake_f"), (4, "brake_r"), (5, "steer")):
         if not (poly == v).any():
             continue
         c = o.data.copy()
@@ -155,6 +172,8 @@ for o, pl, ids, mn, mx in data:
             bm.to_mesh(c); bm.free()
         for i, m in enumerate(mats):
             if len(c.materials) > i: c.materials[i] = m
+        for i, m in enumerate(mats):
+            if m and lightR and lightR.search(tag(o, o.data.materials[i])): lamps(c, m, i)
         n = bpy.data.objects.new(name, c); sc.collection.objects.link(n)
         nodes.setdefault(name, []).append(n)
 for o in [o for o in sc.objects if not any(o in l for l in nodes.values())]:
@@ -178,7 +197,14 @@ for name, l in nodes.items():
         if n.data.uv_layers: n.data.uv_layers[0].name = "UVMap"
         for a in [a.name for a in n.data.color_attributes]: n.data.color_attributes.remove(n.data.color_attributes[a])
     o = final[name] = join(l); o.name = name
-    if name != "body":
+    if name == "steer":                          # Drehpunkt = Mitte, Achse = kürzeste Ausdehnung
+        v = np.array([p.co for p in o.data.vertices]); c = (v.min(0) + v.max(0)) / 2
+        w, e = np.linalg.eigh(np.cov((v - v.mean(0)).T)); a = e[:, 0] * (1 if e[1, 0] > 0 else -1)
+        o.data.transform(Matrix.Translation(-Vector(c))); o.location = c
+        info["pivots"]["steer"] = [round(float(q), 4) for q in (c[0], c[2], -c[1])]
+        info["steer"] = [round(float(q), 4) for q in (a[0], a[2], -a[1])]
+        print("LENKRAD", info["pivots"]["steer"], info["steer"], len(o.data.polygons))
+    elif name != "body":
         h = hub[name[-1]]
         o.data.transform(Matrix.Translation(-Vector((h["x"] if h["left"] else -h["x"], h["y"], h["z"]))))
         if not h["left"]:
@@ -216,7 +242,7 @@ def shrink(px):
                 q[:, :3] = b[:, :3] if img.channels >= 3 else b[:, :1]; buf = q.ravel()
             n.pixels.foreach_set(buf); n.file_format = "PNG"; n.update(); n.pack(); n["neu"] = 1
             img.user_remap(n); bpy.data.images.remove(img)
-    big = {n.image for m in bpy.data.materials if m.name.startswith("livery") and m.node_tree for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+    big = {n.image for m in bpy.data.materials if m.name.startswith(("livery", "head_tex", "tail_tex")) and m.node_tree for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
     for img in bpy.data.images:
         lim = px if img in big or px <= 256 else px // 2       # nur die Lackierung braucht volle Schärfe
         if img.size[0] and max(img.size) > lim:
@@ -231,8 +257,8 @@ raw = tris()
 thin(cfg.get("full", 190000)); shrink(cfg.get("tex", 2048)); export(cid + ".glb", 15); info["tris"] = tris()
 thin(cfg.get("low", 55000)); shrink(1024); export(cid + "_low.glb", 14); a = tris()
 thin(cfg.get("far", 11000)); shrink(256); export(cid + "_far.glb", 13)
-if "steer" in cfg:      # [links, hoch, vorn] in Metern: Augpunkt für die Cockpitkamera
-    info["pivots"]["steer"] = cfg["steer"]
+if "eye" in cfg:        # [links, hoch, vorn] in Metern: Augpunkt für die Cockpitkamera
+    info["eye"] = cfg["eye"]
 json.dump(info, open(os.path.join(out, cid + ".json"), "w"), indent=1)
 print("OK", cid, "roh", raw, "voll", info["tris"], "leicht", a, "fern", tris(), "Teile", sorted(final))
 print("WERKSTOFFE", sorted({m.name for o in final.values() for m in o.data.materials if m}))

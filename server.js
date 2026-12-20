@@ -9,6 +9,11 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
+const { handleAccount } = require('./account-proxy.js');
+
+// Prüft Designs aus dem Netz mit derselben Regel wie das Spiel (ES-Modul, daher nachgeladen)
+let cleanLivery = () => undefined;
+import('./public/js/cars/livery.js').then(m => { cleanLivery = m.cleanLivery; }, e => console.error('Designs werden nicht übertragen:', e.message));
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -83,6 +88,7 @@ const server = http.createServer((req, res) => {
   } catch {
     res.writeHead(400); res.end(); return;
   }
+  if (handleAccount(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405); res.end(); return;
   }
@@ -136,7 +142,7 @@ function cleanColor(c, def) {
 }
 
 const DEFAULT_SETTINGS = {
-  track: 'valle', mode: 'laps', laps: 5, minutes: 10, bots: 5, botLevel: 1,
+  track: 'nuerburgring', mode: 'laps', laps: 5, minutes: 10, bots: 5, botLevel: 1,
   tireWear: 1, mandatoryPit: false, collisions: true, timeOfDay: 'day', finishWait: 60
 };
 
@@ -163,6 +169,7 @@ function cleanCarChoice(c, prev) {
   if (typeof c.car === 'string') o.car = cleanStr(c.car, 24) || o.car;
   o.color = cleanColor(c.color, o.color);
   o.accent = cleanColor(c.accent, o.accent);
+  if (c.livery !== undefined) o.livery = cleanLivery(c.livery);
   if (c.number !== undefined) o.number = Math.round(clampNum(c.number, 0, 999, o.number));
   return o;
 }
@@ -184,7 +191,7 @@ function lobbyView(room) {
     settings: room.settings,
     players: [...room.players.values()].map(p => ({
       id: p.id, name: p.name, ready: p.ready, inRace: p.inRace,
-      car: p.choice.car, color: p.choice.color, accent: p.choice.accent, number: p.choice.number
+      car: p.choice.car, color: p.choice.color, accent: p.choice.accent, number: p.choice.number, livery: p.choice.livery
     }))
   };
 }
@@ -228,7 +235,7 @@ function startRace(room, bots) {
   }
   const entities = humans.map(p => ({
     eid: p.id, owner: p.id, name: p.name, bot: false,
-    car: p.choice.car, color: p.choice.color, accent: p.choice.accent, number: p.choice.number
+    car: p.choice.car, color: p.choice.color, accent: p.choice.accent, number: p.choice.number, livery: p.choice.livery
   }));
   const maxBots = Math.min(room.settings.bots, MAX_CARS - entities.length);
   const botList = Array.isArray(bots) ? bots.slice(0, maxBots) : [];
@@ -237,7 +244,7 @@ function startRace(room, bots) {
     entities.push({
       eid: room.hostId + ':b' + i, owner: room.hostId, bot: true,
       name: cleanStr(b && b.name, 16) || ('Bot ' + (i + 1)),
-      car: c.car, color: c.color, accent: c.accent, number: c.number
+      car: c.car, color: c.color, accent: c.accent, number: c.number, livery: c.livery
     });
   });
   room.state = 'race';

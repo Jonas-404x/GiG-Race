@@ -1,24 +1,26 @@
 # GiG-Race
 
-Rennspiel für den Browser: GT3-Autos, drei eigene Strecken, allein, zu zweit an einem PC oder online mit Freunden.
+Rennspiel für den Browser: GT3-Autos auf acht echten Rennstrecken, allein, zu zweit an einem PC oder online mit Freunden.
 
 **[Jetzt spielen: gig-race.onrender.com](https://gig-race.onrender.com)** (der erste Aufruf kann bis zu einer Minute dauern, weil der Gratis-Server schläft)
 
-![Rennen auf Valle Rossa](docs/rennen.jpg)
+![Rennen in Spielberg](docs/rennen.jpg)
 
 | Garage | Cockpit |
 |---|---|
-| ![Garage mit Farbauswahl](docs/garage.jpg) | ![Cockpitansicht](docs/cockpit.jpg) |
+| ![Garage mit Designwerkstatt](docs/garage.jpg) | ![Cockpitansicht](docs/cockpit.jpg) |
 
 ## Was drin ist
 
-- **11 Autos:** acht GT3-Wagen und drei Sportwagen mit frei wählbaren Farben und Startnummer
-- **3 Strecken:** Valle Rossa (5,3 km), Nordhang (6,1 km) und Costa Azul (3,8 km), jeweils mit Boxengasse
+- **11 Autos:** acht GT3-Wagen und drei Sportwagen, jeweils mit eigenen Scheinwerfern, Bremslichtern und drehendem Lenkrad
+- **Designwerkstatt:** Lackart, Designs, Startnummer und Aufkleber selbst zusammenstellen
+- **8 echte Strecken:** Nürburgring, Spa-Francorchamps, Monza, Hockenheim, Spielberg, Silverstone, Zandvoort und Brands Hatch, mit echtem Verlauf, Höhenprofil, Wäldern und Gebäuden aus offenen Geodaten, Boxengasse und drei Tageszeiten
 - **Fahrphysik mit 240 Hz:** Reifen, Gewichtsverlagerung, Abtrieb, Reifenverschleiß, dazu ABS, Traktionskontrolle und Stabilitätshilfe zum Abschalten
 - **Ideallinie** mit Bremsanzeige
 - **Splitscreen** zu zweit, auch mit Gamepads
 - **Online-Lobbys** mit sechsstelligem Code oder Link, freie Plätze füllt die KI auf
-- **Läuft auch auf schwachen PCs:** Grafikstufen bis hinunter zum Extrem-Leistungsmodus
+- **Läuft auch auf schwachen PCs:** Grafikstufen bis hinunter zum Potato-Modus für alte Schul-PCs
+- **GiG-Konto (freiwillig):** Autos, Designs, Bestzeiten und Einstellungen auf jedem Gerät, gemeinsam mit GiG Games und GiG-Drift
 - **Motorsound in Echtzeit berechnet,** für jedes Auto anders
 
 Technik: [Three.js](https://threejs.org), Web Audio und ein kleiner Node-Server. Kein Build-Schritt, kein Framework.
@@ -130,14 +132,16 @@ Gamepads werden unterstützt (RT/LT, linker Stick). Im Splitscreen bekommt jeder
 
 ```
 server.js                 HTTP + WebSocket-Relay (Lobbys, Startaufstellung, Ergebnisse)
+account-proxy.js          Weiterleitung der Konto-Anfragen an GiG Games
 public/index.html         Oberfläche
 public/js/main.js         Menüs, Garage, Lobby, Rennstart
 public/js/game/           Rennablauf, KI, HUD, Eingabe
 public/js/physics/        Fahrzeugphysik und Kollisionen
-public/js/track/          Streckendaten, Geometrie, Ideallinie
+public/js/track/          Streckendaten, Geometrie, Umgebung, Ideallinie
+public/tracks/            Gelände, Wald und Gebäude je Strecke
 public/js/cars/           Fahrzeugdaten und Lader für die 3D-Modelle
 public/models/            Aufbereitete Automodelle
-tools/                    Aufbereitung neuer Modelle mit Blender
+tools/                    Aufbereitung neuer Modelle (Blender) und Strecken (Python)
 public/js/audio/          Prozeduraler Motorsound
 public/js/net/            Netzwerk-Client und Interpolation
 tests/                    Physik- und Streckenprüfungen (node tests/…)
@@ -147,6 +151,10 @@ tests/                    Physik- und Streckenprüfungen (node tests/…)
 
 - Automodelle: Urheber und Lizenzen stehen in [public/models/CREDITS.md](public/models/CREDITS.md)
 - Tonaufnahmen für Reifen und Auspuff: [public/audio/CREDITS.md](public/audio/CREDITS.md)
-- Schrift: IBM Plex Sans, SIL Open Font License 1.1
+- Streckenverläufe: [TUMFTM racetrack-database](https://github.com/TUMFTM/racetrack-database), LGPL-3.0
+- Wälder, Gebäude und Gewässer: © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), ODbL. Die daraus abgeleiteten Dateien in `public/tracks/` stehen ebenfalls unter der ODbL
+- Höhen: [Terrain Tiles auf AWS](https://registry.opendata.aws/terrain-tiles/)
+- Oberflächen, Himmel und Bäume: [Poly Haven](https://polyhaven.com), CC0
+- Schriften: IBM Plex Sans, Sans Condensed und Mono, SIL Open Font License 1.1
 
-Fanprojekt ohne kommerziellen Zweck und ohne Verbindung zu den Fahrzeugherstellern. Marken und Modellnamen gehören ihren Inhabern.
+Fanprojekt ohne kommerziellen Zweck und ohne Verbindung zu den Fahrzeugherstellern oder Rennstrecken. Sponsoren auf Banden und Autos sind erfunden. Marken und Modellnamen gehören ihren Inhabern.

@@ -27,9 +27,9 @@ export class Track {
 
   build() {
     const def = this.def;
-    let segs = def.spline ? [] : def.points ? Track.pointsToSegments(def.points) : def.segments.map(s => s.slice());
+    let segs = def.spline || def.line ? [] : def.points ? Track.pointsToSegments(def.points) : def.segments.map(s => s.slice());
     // Schleife schließen: Geraden so anpassen, dass Endpunkt = Startpunkt (nur für reine Segment-Definitionen)
-    for (let iter = 0; iter < (def.points || def.spline ? 0 : 4); iter++) {
+    for (let iter = 0; iter < (def.points || def.spline || def.line ? 0 : 4); iter++) {
       const path = this.integrate(segs);
       const ex = path.endX, ez = path.endZ;
       if (Math.hypot(ex, ez) < 0.05) break;
@@ -49,7 +49,7 @@ export class Track {
       }
     }
     this.solvedSegments = segs;
-    const path = def.spline ? Track.splinePath(def.spline) : this.integrate(segs);
+    const path = def.spline || def.line ? Track.splinePath(def.line || def.spline) : this.integrate(segs);
     // Restfehler linear verteilen
     const pts = path.pts;
     const n0 = pts.length;
@@ -58,7 +58,7 @@ export class Track {
     this.closureError = Math.hypot(ex, ez);
 
     // Start/Ziel-Linie: Versatz auf der ersten Geraden
-    const startOffset = def.startOffset;
+    const startOffset = def.startOffset || 0;
     const total = pts.length * 1; // 1 m Schritte
     const shift = Math.round(startOffset);
     // auf 2-m-Abtastung umrechnen, beginnend an der Linie
@@ -73,8 +73,9 @@ export class Track {
         rl: 0 });
     }
     // Höhenprofil (Keyframes: [Anteil 0..1, Höhe])
+    if (def.line) this.liftLine(def.line);
     const ek = def.elevation || [[0, 0], [1, 0]];
-    for (const p of P) {
+    if (!def.line) for (const p of P) {
       const f = p.s / this.length;
       let y = ek[0][1];
       for (let j = 1; j < ek.length; j++) {
@@ -118,7 +119,25 @@ export class Track {
     this.buildGrid();
     this.buildPit();
     this.buildRunoff();
-    this.buildRacingLine();
+    this.speedProfiles = new Map();
+  }
+
+  /** Echte Höhen: entlang der Mittellinie verteilt und geglättet (das Höhenmodell ist gröber als die Strecke) */
+  liftLine(line) {
+    const P = this.p, N = this.n, cum = [0];
+    for (let i = 0; i < line.length; i++) { const a = line[i], b = line[(i + 1) % line.length]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const total = cum[line.length];
+    let j = 0;
+    for (const p of P) {
+      const w = p.s / this.length * total;
+      while (j < line.length - 1 && cum[j + 1] < w) j++;
+      const t = (w - cum[j]) / (cum[j + 1] - cum[j] || 1);
+      p.y = line[j][2] + (line[(j + 1) % line.length][2] - line[j][2]) * Math.min(1, t);
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      const W = 9, y = P.map(p => p.y);
+      for (let i = 0; i < N; i++) { let a = 0; for (let k = -W; k <= W; k++) a += y[(i + k + N) % N]; P[i].y = a / (2 * W + 1); }
+    }
   }
 
   /**
@@ -272,27 +291,30 @@ export class Track {
   }
 
   buildPit() {
-    const def = this.def.pit;
-    const rh = this.roadHalf;
-    this.pit = {
-      side: def.side,                       // +1 rechts, -1 links
+    const def = this.def.pit, rh = this.roadHalf, ramp = 80;
+    const pit = this.pit = {
+      side: def.side,                        // Vorzeichen von d auf der Boxenseite
       entryS: this.length - def.entry,       // Beginn der Boxeneinfahrt (s)
       exitS: def.exit,                       // Ende der Boxenausfahrt (s)
-      wallFrom: this.length - def.entry + 90,
-      wallTo: def.exit - 90,
+      ramp,                                  // Länge der Auffächerung an Ein- und Ausfahrt
+      wallFrom: this.length - def.entry + ramp, wallTo: def.exit - ramp,
       laneIn: rh + 5,                        // Innenkante Boxengasse (|d|)
-      laneOut: rh + 5 + 13,                  // Außenkante (Garagen)
-      limitFrom: this.length - def.entry + 70,
-      limitTo: def.exit - 70,
-      boxes: []
+      laneOut: rh + 18,                      // Außenkante (Garagen)
+      limitFrom: this.length - def.entry + ramp * 0.8, limitTo: def.exit - ramp * 0.8,
+      spacing: 14, boxes: []
     };
-    const pit = this.pit;
     pit.fastD = pit.laneIn + 3;              // schnelle Spur
     pit.boxD = pit.laneOut - 3.6;            // Boxenplätze
-    const nBoxes = 14;
-    const spacing = 14;
-    const start = -((nBoxes - 1) * spacing) / 2 + 20;
-    for (let i = 0; i < nBoxes; i++) pit.boxes.push({ s: this.wrapS(start + i * spacing), d: pit.boxD * pit.side });
+    const n = def.boxes || 14, middle = (def.exit - def.entry) / 2;
+    for (let i = 0; i < n; i++) pit.boxes.push({ s: this.wrapS(middle + (i - (n - 1) / 2) * pit.spacing), d: pit.boxD * pit.side });
+  }
+
+  /** Äußerer Rand des Boxen-Asphalts (|d|): fächert an der Einfahrt auf und an der Ausfahrt wieder zu */
+  pitEdge(s) {
+    const pit = this.pit, rh = this.roadHalf;
+    const d = this.wrapS(s - pit.entryS), total = this.wrapS(pit.exitS - pit.entryS);
+    const t = Math.max(0, Math.min(1, Math.min(d, total - d) / pit.ramp));
+    return rh + 2.2 + (pit.laneOut - rh - 0.6) * smoothstep(t);
   }
 
   /** liegt s (zyklisch) im Bereich [a, b] (a kann > b sein, über die Linie hinweg) */
@@ -369,8 +391,9 @@ export class Track {
       const lim = Math.max(rh + 2.5, clearance[i] / 2 - 1.5);
       wl = Math.min(wl, lim); wr = Math.min(wr, lim);
       // Boxengasse: Mauer weiter außen
-      if (this.inRange(p.s, pit.entryS - 20, pit.exitS + 20)) {
-        if (pit.side > 0) wr = Math.max(wr, pit.laneOut + 0.6); else wl = Math.max(wl, pit.laneOut + 0.6);
+      if (this.inRange(p.s, pit.entryS, pit.exitS)) {
+        const edge = Math.min(this.pitEdge(p.s), pit.laneOut) + 0.6;
+        if (pit.side > 0) wr = Math.max(wr, edge); else wl = Math.max(wl, edge);
       }
       p.wallL = wl; p.wallR = wr;
       // Kerbs an Kurven (Innen- und Außenseite)
@@ -508,7 +531,7 @@ export class Track {
     if (ad <= rh) return SURF.ASPHALT;
     const pit = this.pit;
     const pitSide = (d > 0 ? 1 : -1) === pit.side;
-    if (pitSide && this.inRange(s, pit.entryS, pit.exitS) && ad <= pit.laneOut + 0.6) return SURF.PIT;
+    if (pitSide && this.inRange(s, pit.entryS, pit.exitS) && ad <= this.pitEdge(s)) return SURF.PIT;
     const right = d > 0;
     if (ad <= rh + 1.3 && (right ? p.curbR : p.curbL)) return SURF.CURB;
     if (ad > rh + 3.5 && (right ? p.gravelR : p.gravelL)) return SURF.GRAVEL;
@@ -616,9 +639,10 @@ export class Track {
       return mx;
     });
     line.forEach((l, i) => { l.k = ks[i]; });
-    this.line = line;
-    this.speedProfiles = new Map();
+    return line;
   }
+  /** Ideallinie, erst beim ersten Zugriff gerechnet (das Menü braucht nur den Verlauf) */
+  get line() { return (this._line ??= this.buildRacingLine()); }
 
   /** Geschwindigkeitsprofil der Ideallinie für ein bestimmtes Fahrzeug (zwischengespeichert). */
   speedProfile(spec) {

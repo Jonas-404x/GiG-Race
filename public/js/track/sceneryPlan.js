@@ -35,7 +35,7 @@ export function createClearance(track) {
 
 export function planScenery(track, gfx = {}) {
   const random = randomSeed(18731 + track.n), safe = createClearance(track), items = [];
-  const details = gfx.details !== false, trees = gfx.trees ?? 1, theme = track.def.theme;
+  const details = gfx.details !== false;
   const add = (kind, x, z, radius, heading = 0, extra = {}) => {
     if (!safe(x, z, radius)) return;
     const item = { kind, x, z, radius, heading, variant: random(), ...extra };
@@ -52,62 +52,25 @@ export function planScenery(track, gfx = {}) {
   };
   for (const side of [-1, 1]) beside('bridgeSupport', 0.5, side, 3, 0.7);
   if (details) {
-    const side = track.pit.side;
-    for (let s = -110; s <= 110; s += 28) beside('garage', s, side, 4, 18);
-    for (let s = -220; s <= 180; s += 52) beside('stand', s, -side, 5, 24);
-    beside('tower', 160, side, 10, 10);
-    beside('screen', -170, -side, 15, 13);
-    for (let s = -200; s < 200; s += 30) beside('truck', s, side, 65, 9);
-    for (let s = -210; s < 210; s += 12) beside('car', s, side, 92, 4);
+    const side = track.pit.side, boxes = track.pit.boxes, from = boxes[0].s, span = track.wrapS(boxes[boxes.length - 1].s - from);
+    beside('screen', -170, -side, 30, 11);
+    for (let s = 0; s <= span; s += 12) beside('truck', from + s, side, 17, 7);
+    for (let s = 0; s <= span; s += 5) if (random() < 0.7) beside('car', from + s, side, 36, 2.6);
     for (let i = 0; i < track.n; i += 4) {
       const p = track.p[i];
       for (const side of [-1, 1]) {
-        beside('post', p.s, side, 3, 0.3);
-        if (i % 16 === 0 && (side > 0 ? p.gravelR : p.gravelL)) beside('tires', p.s, side, 3, 3.2);
       }
       if (i % 120 === 0) beside('light', p.s, -1, 4, 3);
       if (i % 240 === 0) {
         beside('marshal', p.s, 1, 4, 4);
         beside('advert', p.s + 25, -1, 3, 7);
       }
-      if (i % 400 === 0) beside('crane', p.s, 1, 8, 12);
+      if (i % 700 === 350) beside('crane', p.s, 1, 8, 12);
       if (Math.abs(p.k) > 0.014 && Math.abs(track.p[(i - 20 + track.n) % track.n].k) < 0.009) {
         for (const distance of [100, 200, 300]) beside('board', p.s - distance, p.k > 0 ? -1 : 1, 2, 1.2, { distance });
         i += 48;
       }
     }
   }
-  const b = track.bounds, spanX = b.maxX - b.minX, spanZ = b.maxZ - b.minZ;
-  if (trees > 0) {
-    const count = Math.round((theme === 'forest' ? 3600 : 1800) * trees);
-    for (let i = 0; i < count; i++) {
-      const x = b.minX - 400 + random() * (spanX + 800), z = b.minZ - 400 + random() * (spanZ + 800);
-      if (theme === 'coast' && z > b.maxZ + 50) continue;
-      const size = 0.8 + random() * 0.9;
-      add('tree', x, z, 5 * size, random() * Math.PI * 2, { size });
-    }
-    if (theme === 'valley' && details) {
-      for (let row = 0; row < 20; row++) for (let col = 0; col < 35; col++) {
-        add('vine', b.minX + col * 8, b.maxZ + 50 + row * 7, 3, 0);
-      }
-    }
-  }
-  if (details) {
-    for (let i = 0; i < 36; i++) {
-      const x = b.minX - 220 + random() * (spanX + 440), z = b.minZ - 220 + random() * (spanZ + 440);
-      if (theme !== 'coast' || z < b.maxZ) add(theme === 'forest' ? 'rock' : 'house', x, z, 13, random() * 6.28);
-    }
-    if (theme === 'coast') for (let i = 0; i < 12; i++) {
-      add('boat', b.minX + i * 22, b.maxZ + 180 + (i % 3) * 24, 10, 0);
-      add('pier', b.minX + i * 22, b.maxZ + 135, 14, 0);
-    }
-    for (let layer = 0; layer < 3; layer++) for (let i = 0; i < 24; i++) {
-      const angle = i * Math.PI / 12, distance = Math.max(spanX, spanZ) * 0.7 + 950 + layer * 520;
-      add('mountain', (b.minX + b.maxX) / 2 + Math.cos(angle) * distance,
-        (b.minZ + b.maxZ) / 2 + Math.sin(angle) * distance, 260, angle, { layer });
-    }
-  }
-  // Gehölze halten auch Zuschauerplätze und Fahrerlager frei.
-  const buildings = items.filter(o => ['garage', 'stand', 'tower', 'screen', 'house', 'truck', 'car', 'marshal'].includes(o.kind));
-  return items.filter(o => !['tree', 'vine'].includes(o.kind) || !buildings.some(b => Math.hypot(o.x - b.x, o.z - b.z) < o.radius + b.radius + 3));
+  return items;
 }

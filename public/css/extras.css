@@ -28,5 +28,7 @@
 .nivo > .nv-ring { left: 4px; top: 4px; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--sky); opacity: 0; }
 .nivo .nv-dl { position: relative; display: grid; place-items: center; margin-left: auto; margin-right: 11px; width: 30px; height: 30px; border-radius: var(--r); background: rgb(124 200 255 / .16); color: var(--sky); }
 .nv-dl svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-height: 700px) and (min-width: 821px) { #nivo { display: none; } }
-@media (max-height: 560px) { .more { display: none; } }
+/* Flache Laptops: Anzeige bleibt, nur die Abstände schrumpfen */
+@media (max-height: 720px) and (min-width: 821px) { .more { gap: 8px; margin-top: 8px; } .menu button { padding-block: 10px; } }
+@media (max-height: 570px) { #nivo { display: none; } }
+@media (max-height: 500px) { .more { display: none; } }

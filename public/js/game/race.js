@@ -4,12 +4,12 @@
  * Windschatten, KI, Kameras, Splitscreen, Sound und Online-Synchronisation.
  */
 import * as THREE from 'three';
-import { RenderPose, pauseScale, normalBraking } from './presentation.js';
+import { RenderPose, pauseScale, lineSignal, lineAcceleration, lineVisibility } from './presentation.js';
 import { TimeTrial } from './timeTrial.js';
 import { Vehicle } from '../physics/vehicle.js';
 import { collideCars, collideWalls } from '../physics/collisions.js';
 import { Post } from '../post.js';
-import { TireFx } from './tireFx.js';
+import { TireFx, tireEffects } from './tireFx.js';
 import { buildCarModel, setCarEnvMap } from '../cars/carModel.js';
 import { getCar, CARS } from '../cars/specs.js';
 import { buildTrackScene } from '../track/trackMesh.js';
@@ -330,7 +330,7 @@ export class Race {
       if (A.brakeAssist && racing && !c.inPit && v.speed > 12) {
         const need = this.brakeNeed(c, v);
         if (need > 7.5) c.brakeWarn = true;
-        if (A.brakeAssist === 2 && need > 6.5) { brk = Math.max(brk, Math.min(1, (need - 6.5) / 6)); thr = Math.min(thr, Math.max(0, 1 - (need - 6.5) / 2)); }
+        if (A.brakeAssist === 2 && need >= 6.5) { thr = 0; if (need > 6.5) brk = 1; }
       }
       v.input.throttle = thr;
       v.input.brake = brk;
@@ -523,7 +523,8 @@ export class Race {
     // Sound
     if (c.sound) {
       let slip = 0;
-      for (const w of v.wheels) if (w.contact) slip = Math.max(slip, Math.min(1, Math.max(0, w.slipSpeed - 1.2) / 7));
+      c.tireSoundState ??= v.wheels.map(() => ({}));
+      v.wheels.forEach((w, i) => { slip = Math.max(slip, tireEffects(w, c.tireSoundState[i], dt).squeal); });
       const st = {
         rpm: v.rpm, idleRpm: v.spec.phys.engine.idle, maxRpm: v.spec.phys.engine.limiter, throttle: v.effThrottle,
         load: v.effThrottle * (1 - v.clutchSlip * 0.3), speed: v.speed, slip, surface: v.wheels[2].surface,
@@ -610,6 +611,7 @@ export class Race {
   positionOf(c) { return this.order().indexOf(c) + 1; }
 
   resetCar(c, manual) {
+    c.resets = (c.resets || 0) + 1;
     this.trial?.invalidate();
     const v = c.vehicle, tr = this.track;
     for (const view of this.views) if (view.car === c) view.init = false;   // Kamera sofort hinter das Auto
@@ -726,12 +728,13 @@ export class Race {
         if (this.lineMesh) {
           const c = view.car, u = this.lineMesh.material.uniforms;
           u.carS.value = c.trackS || 0; u.carV.value = Math.max(0, c.speed || 0);
-          const wear = c.vehicle?.tireWear || 0, speed = u.carV.value, p = c.spec.phys;
-          u.normalBrake.value = normalBraking(c.spec, speed, wear);
-          u.accel.value = Math.max(0, Math.min(5, p.peakPower * .85 / (p.mass * Math.max(10, speed)) - .5 * 1.225 * p.aero.cdA * speed * speed / p.mass));
+          const wear = c.vehicle?.tireWear || 0, speed = u.carV.value;
+          u.accel.value = lineAcceleration(c.spec, speed);
+          u.topSpeed.value = c.spec.phys.topSpeed;
+          u.sight.value = lineVisibility(c.spec, speed, wear);
           const key = c.spec.id + ':' + Math.round(wear * 20);
           if (this.lineSpec !== key) {
-            const prof = this.track.displaySpeedProfile(c.spec, wear), attr = this.lineMesh.geometry.attributes.info;
+            const prof = this.track.brakingSpeedProfile(c.spec, wear), attr = this.lineMesh.geometry.attributes.info;
             for (let i = 0; i <= this.track.n; i++) {
               attr.array[i * 6 + 1] = attr.array[i * 6 + 4] = prof[i % this.track.n];
             }
@@ -788,7 +791,7 @@ export class Race {
     const tr = this.track, N = tr.n, line = tr.line, P = tr.p;
     if (!line) return;
     const me = this.opts.entries.find(e => e.kind === 'local');
-    const prof = tr.displaySpeedProfile(me ? getCar(me.car) : CARS[0]), ds = tr.length / N;
+    const prof = tr.brakingSpeedProfile(me ? getCar(me.car) : CARS[0]), ds = tr.length / N;
     const M = N + 1;                                   // letzte Reihe = erste, damit der Streckenmeter nicht zurückspringt
     const pos = new Float32Array(M * 6), info = new Float32Array(M * 6), idx = [];
     const w = 0.42;
@@ -805,19 +808,18 @@ export class Race {
     geo.setAttribute('info', new THREE.BufferAttribute(info, 3));
     geo.setIndex(idx);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { normalBrake: { value: 9 }, accel: { value: 1.5 }, brakeOnly: { value: 0 }, carS: { value: 0 }, carV: { value: 0 }, len: { value: tr.length } },
+      uniforms: { topSpeed: { value: 90 }, sight: { value: 300 }, accel: { value: 1.5 }, brakeOnly: { value: 0 }, carS: { value: 0 }, carV: { value: 0 }, len: { value: tr.length } },
       vertexShader: 'attribute vec3 info; varying vec3 vI; void main(){ vI = info; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform float brakeOnly, carS, carV, len, normalBrake, accel; varying vec3 vI;
+      fragmentShader: `uniform float brakeOnly, carS, carV, len, accel, sight, topSpeed; varying vec3 vI;
         void main(){
           float ahead = mod(vI.x - carS, len);
-          float show = smoothstep(2., 9., ahead) * (1. - smoothstep(150., 230., ahead));
+          float show = smoothstep(1., 4., ahead) * (1. - smoothstep(sight - 40., sight, ahead));
           if (show < .01) discard;
-          float distance = max(4., ahead - carV * .15);
-          float need = max(0., (carV * carV - vI.y * vI.y) / (2. * distance));
-          float full = (carV * carV + 2. * accel * ahead - vI.y * vI.y) / (2. * distance);
+          float predicted = min(topSpeed, sqrt(max(0., carV * carV + 2. * accel * max(0., ahead))));
+          float ratio = predicted / max(1., vI.y);
           vec3 go = vec3(.03, .75, .16), lift = vec3(1., .55, .02), stop = vec3(1., .03, .02);
-          vec3 c = mix(mix(go, lift, smoothstep(0., 2., full)), stop, smoothstep(.7, 1., need / normalBrake));
-          if (brakeOnly > .5) show *= smoothstep(.3, 2., need);
+          vec3 c = ratio <= 1. ? go : ratio <= 1.05 ? lift : stop;
+          if (brakeOnly > .5) show *= smoothstep(1., 1.05, ratio);
           float arrow = fract((vI.x + abs(vI.z) * .9) / 3.);          // Pfeilspitzen in Fahrtrichtung, stehen fest auf der Straße
           float soft = fwidth(vI.x) / 3.;
           float a = mix(smoothstep(.0, .06, arrow) * (1. - smoothstep(.5, .56, arrow)), .5, clamp(soft * 3., 0., 1.));
@@ -834,18 +836,14 @@ export class Race {
     this.scene.add(this.lineMesh);
   }
 
-  /** Nötige Verzögerung (m/s²), um die Kurven der nächsten 160 m zu schaffen (Profil der Ideallinie, 6 % Reserve) */
+  /** Bremswarnung und Hilfe verwenden dieselbe 0,25-s-Vorausschau wie die Anzeige */
   brakeNeed(c, v) {
-    const tr = this.track, prof = tr.speedProfile(c.spec), N = tr.n, ds = tr.length / N;
-    const i0 = Math.floor(tr.wrapS(v.trackS) / ds);
-    const sp = Math.abs(v.speed);
-    let need = 0;
-    for (let j = 4; j * ds < 160; j += 2) {
-      const vt = prof[(i0 + j) % N] * 0.94;
-      if (vt >= sp) continue;
-      need = Math.max(need, (sp * sp - vt * vt) / (2 * j * ds));
-    }
-    return need;
+    const tr = this.track, ds = tr.length / tr.n, speed = Math.abs(v.speed);
+    const ahead = speed * .25;
+    const prof = tr.brakingSpeedProfile(c.spec, v.tireWear);
+    const limit = prof[Math.floor(tr.wrapS(v.trackS + ahead) / ds) % tr.n];
+    const signal = lineSignal(speed, limit, ahead, lineAcceleration(c.spec, speed), c.spec.phys.topSpeed);
+    return signal === 2 ? 13 : signal === 1 ? 6.5 : 0;
   }
 
   updateCamera(view, dt) {

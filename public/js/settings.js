@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS = {
   rev: 2,
   gfx: { preset: 'medium', ...strip(GFX_PRESETS.medium), showFps: false },
   view: { fov: 0, shake: true, hudScale: 1, units: 'kmh', minimap: true, leaderboard: true, defaultCam: 0, racingLine: 'full', mirror: true },
-  sound: { engine: 1, effects: 1, ui: 1, opponents: 1, gears: 0.8 },
+  sound: { engine: 1, effects: 1, ui: 1, opponents: 1, gears: 1, gearMixRev: 1 },
   assists: {
     abs: 2,            // 0 aus · 1 spät · 2 normal · 3 früh/stark
     tc: 2,             // 0 aus · 1 wenig · 2 normal · 3 stark
@@ -64,6 +64,9 @@ export function migrate(s) {
   else if (typeof s.quality === 'number') Object.assign(out.gfx, { preset: ['low', 'medium', 'high'][s.quality] || 'medium', ...strip(GFX_PRESETS[['low', 'medium', 'high'][s.quality] || 'medium']) });
   if (s.view) Object.assign(out.view, s.view);
   if (s.sound) Object.assign(out.sound, s.sound);
+  // Alte Getriebepegel einmalig auf den neu abgestimmten Standard setzen; stumm bleibt stumm.
+  if ((s.sound?.gearMixRev ?? 0) < 1 && out.sound.gears > 0) out.sound.gears = 1;
+  out.sound.gearMixRev = 1;
   const a = { ...s.assists };
   // Neues Fahrverhalten: einmalig Stabilitätsprogramm und Ideallinie einschalten, danach gilt die Wahl des Spielers
   if (s.rev !== 2) { out.view.racingLine = 'full'; if (!a.esc) delete a.esc; }

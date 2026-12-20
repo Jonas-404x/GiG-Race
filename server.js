@@ -36,6 +36,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.hdr': 'image/vnd.radiance',
   '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary',
   '.webmanifest': 'application/manifest+json'

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { createServer } from 'node:http';
 import { handleAccount } from '../account-proxy.js';
-import { Account } from '../public/js/account.js';
+import { Account, leavingSave } from '../public/js/account.js';
 
 let nextIP = 0;
 const response = (data = { ok: true }, status = 200) => ({ status, ok: status < 400, json: async () => data });
@@ -67,15 +67,15 @@ test('POST prüft Ursprung, GET bleibt lesbar', async () => {
   }
 });
 
-test('Nur JSON-Objekte, maximal 48 KB einschließlich gestückelter Übertragung', async () => {
+test('Nur JSON-Objekte, maximal 160 KB einschließlich gestückelter Übertragung', async () => {
   for (const body of ['null', '[]', '1', '"Text"', '{', '']) {
     assert.equal((await proxy({ url: '/api/account/race', method: 'POST', headers: auth, body }).result).status, 400);
   }
   assert.equal((await proxy({ url: '/api/account/race', method: 'POST', headers: { authorization: auth.authorization }, body: '{}' }).result).status, 400);
-  const exact = '{"x":"' + 'x'.repeat(48 * 1024 - 8) + '"}';
-  assert.equal(Buffer.byteLength(exact), 48 * 1024);
+  const exact = '{"x":"' + 'x'.repeat(160 * 1024 - 8) + '"}';
+  assert.equal(Buffer.byteLength(exact), 160 * 1024);
   assert.equal((await proxy({ url: '/api/account/race', method: 'POST', headers: auth, body: exact }).result).status, 200);
-  for (const extra of [{ body: exact + ' ' }, { chunks: [Buffer.alloc(30000), Buffer.alloc(30000)] }, { headers: { ...auth, 'content-length': 50000 }, body: '{}' }]) {
+  for (const extra of [{ body: exact + ' ' }, { chunks: [Buffer.alloc(90000), Buffer.alloc(90000)] }, { headers: { ...auth, 'content-length': 170000 }, body: '{}' }]) {
     assert.equal((await proxy({ url: '/api/account/race', method: 'POST', headers: auth, ...extra, fetcher: () => assert.fail('Zu großer Body') }).result).status, 413);
   }
 });
@@ -231,13 +231,13 @@ test('Veraltete Cloud-Antwort wird nach Kontowechsel verworfen', async t => {
   assert.equal(a.profile.uid, 'b'); assert.equal(b.events.at(-1)[0].uid, 'b');
 });
 
-test('Online holt Outbox nach; leave nutzt keepalive ausschließlich unter 60 KB', async t => {
+test('Online holt Outbox nach; leave nutzt keepalive bis 64 KB', async t => {
   const b = browser(t), a = b.account; b.login('a'); a.queue();
   let calls = [];
   globalThis.fetch = async (url, options) => { calls.push(options); return response(); };
   await a.leave(); assert.equal(calls[0].keepalive, true); assert.equal(calls[0].headers.Authorization, 'Bearer token-a');
   b.snapshot({ v: 1, at: 2, name: 'ä'.repeat(31000) }); a.queue(); await a.leave();
-  assert.equal(calls[1].keepalive, false);
+  assert.equal(calls[1].keepalive, true);
   b.snapshot({ v: 1, at: 3 }); a.queue(); b.listeners.online();
   await new Promise(resolve => queueMicrotask(resolve)); await new Promise(resolve => queueMicrotask(resolve));
   assert.equal(calls.length, 3);
@@ -248,4 +248,31 @@ test('Fremde Profil- und Fehlermeldungen werden escaped; Formulare haben Labels'
   assert.ok(!a.dialog.innerHTML.includes('<img')); assert.ok(!a.dialog.innerHTML.includes('<script>')); assert.match(a.dialog.innerHTML, /&#60;/);
   a.mode = 'register'; a.render();
   assert.match(a.dialog.innerHTML, /<label/); assert.match(a.dialog.innerHTML, /autocomplete="new-password"/); assert.match(a.dialog.innerHTML, /autocomplete="email"/);
+});
+
+test('Gekürzte Seitenschluss-Sendung bleibt klein und behält die vollständige Outbox', async t => {
+  const b = browser(t), a = b.account; b.login('a');
+  const dev = {};
+  for (let i = 0; i < 24; i++) dev[i.toString(36).padStart(10, '0')] = { all: { t: 120, n: 2 }, cars: Object.fromEntries(Array.from({ length: 32 }, (_, j) => ['auto' + j, { t: 1e10, km: 1e10 }])), days: {} };
+  const data = { v: 1, at: 5, paints: { farbe: 'x'.repeat(65000) }, log: { dev, races: [] } };
+  const before = JSON.stringify(data), cut = leavingSave(data);
+  assert.ok(Buffer.byteLength(JSON.stringify({ race: cut })) <= 64000);
+  assert.equal(JSON.stringify(data), before);
+  b.snapshot(data); a.queue();
+  let sent;
+  a.request = async (path, method, body, user, leaving) => { sent = body; assert.equal(leaving, true); };
+  await a.leave();
+  assert.ok(Buffer.byteLength(JSON.stringify(sent)) <= 64000);
+  assert.deepEqual(a.session.pending, data);
+  assert.ok(b.values.has('gig-race-outbox:a'));
+});
+
+test('Gleiche Konto-Outbox vereinigt Gerätezähler auch mit neuerer Cloud', t => {
+  const b = browser(t), a = b.account;
+  b.values.set('gig-race-outbox:a', JSON.stringify({ v: 1, at: 2, log: { dev: { abcdefghij: { all: { n: 5 } } } } }));
+  a.setUser({ uid: 'a', emailVerified: true });
+  a.adopt({ uid: 'a', username: 'A' }, { v: 1, at: 3, log: { dev: { '0123456789': { all: { n: 7 } } } } });
+  const saved = b.events.at(-1)[1];
+  assert.equal(saved.log.dev.abcdefghij.all.n, 5);
+  assert.equal(saved.log.dev['0123456789'].all.n, 7);
 });

@@ -172,7 +172,7 @@ export class Vehicle {
     this.vel.set(0, 0, 0);
     this.angVel.set(0, 0, 0);
     for (const w of this.wheels) {
-      w.omega = 0; w.comp = w.front ? this.staticCompF : this.staticCompR; w.compPrev = w.comp;
+      w.omega = 0; w.slipRatio = w.slipAngle = w.rho = w.slipSpeed = 0; w.comp = w.front ? this.staticCompF : this.staticCompR; w.compPrev = w.comp;
       w.hint.seg = -1;
     }
     this.gear = 1; this.rpm = this.spec.phys.engine.idle; this.shiftTimer = 0;
@@ -302,19 +302,10 @@ export class Vehicle {
     if (this.shiftTimer > 0) throttle *= 0.1;
 
     // Traktionskontrolle (anhand Schlupf der angetriebenen Räder)
-    let tcFactor = 1; this.tcActive = false;
+    this.tcActive = false;
     // Stufen: 0 aus · 1 wenig · 2 normal · 3 stark (true/false aus alten Speicherständen = 2/0)
     const tcLvl = this.assists.tc === true ? 2 : (+this.assists.tc || 0);
-    if (tcLvl > 0 && this.gear !== 0) {
-      let maxSlip = 0;
-      let side = 0;
-      for (const w of this.wheels) if (w.driven && w.contact) { maxSlip = Math.max(maxSlip, w.slipRatio * Math.sign(ratio || 1)); side = Math.max(side, Math.abs(w.slipAngle) / p.tire.peakAngle); }
-      // In der Kurve braucht der Reifen Reserve für die Seitenkraft: erlaubter Schlupf sinkt mit dem Schräglauf
-      const lim = p.tire.peakSlip * [0, 1.7, 1.15, 0.85][tcLvl] * (1 - [0, 0.2, 0.55, 0.7][tcLvl] * Math.min(1, side));
-      if (maxSlip > lim) { tcFactor = Math.max(0, 1 - (maxSlip - lim) * (tcLvl === 1 ? 6 : 10)); this.tcActive = true; }
-    }
-    this.tcSmooth = this.tcSmooth === undefined ? 1 : this.tcSmooth + (tcFactor - this.tcSmooth) * Math.min(1, 120 * dt);
-    const thr = throttle * this.tcSmooth * (this.escActive ? this.escCut : 1);
+    const thr = throttle * (this.escActive ? this.escCut : 1);
     this.effThrottle = thr;
 
     let driveTorque = 0;
@@ -339,14 +330,6 @@ export class Vehicle {
     for (const w of this.wheels) {
       let t = w.front ? bt * p.brake.bias : bt * (1 - p.brake.bias);
       if (!w.front && inp.handbrake > 0) t = Math.max(t, p.brake.torque * 0.9 * inp.handbrake);
-      if (absLvl > 0 && w.contact && speedAbs > 3 && brake > 0) {
-        // Hinten früher regeln (Bremskraftverteilung): das Heck muss beim Bremsen Seitenhalt behalten
-        const limit = -p.tire.peakSlip * [0, 1.6, 1.1, 0.85][absLvl] * (w.front ? 1 : 0.5);
-        if (w.slipRatio < limit && !(inp.handbrake > 0 && !w.front)) {
-          t *= Math.max(0.05, 1 - (limit - w.slipRatio) * 9);
-          this.absActive = true;
-        }
-      }
       w.brakeTorque = t;
     }
     this.stabilise(p);
@@ -394,7 +377,7 @@ export class Vehicle {
         w.omega += w.driveTorque / I * dt;
         const bd = w.brakeTorque / I * dt + 0.5 * dt;
         if (Math.abs(w.omega) <= bd) w.omega = 0; else w.omega -= Math.sign(w.omega) * bd;
-        w.load = 0; w.fx = w.fy = 0; w.slipSpeed = 0;
+        w.load = 0; w.fx = w.fy = 0; w.slipSpeed = w.rho = 0;
         w.slipRatio = 0; w.slipAngle = 0;
         continue;
       }
@@ -435,42 +418,51 @@ export class Vehicle {
 
       const denomX = Math.max(Math.abs(vx), 3.0);
       const denomY = Math.max(Math.abs(vx), 4.0);
-      const slipRatio = (w.omega * w.radius - vx) / denomX;
-      const tanA = vy / denomY;
-      w.slipRatio = slipRatio;
-      w.slipAngle = Math.atan(tanA);
-
       const tire = p.tire;
-      const sx = slipRatio / tire.peakSlip;
-      const sy = tanA / Math.tan(tire.peakAngle);
-      const rho = Math.sqrt(sx * sx + sy * sy);
-      w.rho = rho;
+      const sy = (vy / denomY) / Math.tan(tire.peakAngle);
       const fz = Math.min(fs, tire.maxLoad);
       const loadFactor = 1 - tire.loadSens * (fz / tire.refLoad - 1);
-      const mu = tire.mu * (w.front ? 1 : (p.rearGrip || 1)) * Math.max(0.6, Math.min(1.15, loadFactor)) * SURF_GRIP[surf] * (1 - 0.14 * this.tireWear); // hinten breitere Reifen
-      let fx = 0, fy = 0;
-      if (rho > 1e-6) {
-        const F = mu * fz * tireCurve(rho);
-        fx = F * sx / rho;
-        fy = -F * sy / rho;
-        // Bei Längsschlupf etwas mehr Längskraft-Priorität (realistischere Ellipse)
+      const mu = tire.mu * (w.front ? 1 : (p.rearGrip || 1)) * Math.max(.6, Math.min(1.15, loadFactor)) * SURF_GRIP[surf] * (1 - .14 * this.tireWear);
+      const forceAt = omega => {
+        const sx = (omega * w.radius - vx) / denomX / tire.peakSlip;
+        const rho = Math.hypot(sx, sy);
+        return rho > 1e-6 ? mu * fz * tireCurve(rho) * sx / rho : 0;
+      };
+      let drive = w.driveTorque, braking = w.brakeTorque;
+      const direction = Math.sign(vx || ratio || 1);
+      const cap = (level, rear = 1) => tire.peakSlip * Math.sqrt(Math.max(.0025, [0, 1.15, .95, .82][level] ** 2 - Math.min(.95, sy * sy))) * rear;
+      // Vorsteuerung aus Radlast und Reifenkraft; Korrektur innerhalb eines Zeitschritts.
+      if (tcLvl > 0 && w.driven && drive * direction > 0) {
+        const target = (vx + direction * denomX * cap(tcLvl)) / w.radius;
+        const torque = forceAt(target) * w.radius + I * (target - w.omega) / dt;
+        if (drive * direction > torque * direction) { drive = direction * Math.max(0, torque * direction); this.tcActive = true; }
       }
-      // Rollwiderstand
-      fx -= SURF_ROLL[surf] * fz * Math.tanh(vx * 2);
+      if (absLvl > 0 && brake > 0 && speedAbs > 1 && !(inp.handbrake > 0 && !w.front)) {
+        const target = (vx - direction * denomX * cap(absLvl, w.front ? 1 : .8)) / w.radius;
+        const torque = (drive - forceAt(target) * w.radius - I * (target - w.omega) / dt) * direction;
+        if (braking > torque) { braking = Math.max(0, torque); this.absActive = true; }
+      }
+      // Implizite Radreaktion verhindert numerisches Pendeln bei kleinen Geschwindigkeiten.
+      const free = w.omega + drive / I * dt;
+      const bd = braking / I * dt;
+      const unloaded = Math.sign(free) * Math.max(0, Math.abs(free) - bd);
+      let lo = Math.min(unloaded, vx / w.radius), hi = Math.max(unloaded, vx / w.radius);
+      for (let j = 0; j < 16; j++) {
+        const mid = (lo + hi) / 2;
+        const reaction = free - forceAt(mid) * w.radius / I * dt;
+        const next = Math.sign(reaction) * Math.max(0, Math.abs(reaction) - bd);
+        if (mid > next) hi = mid; else lo = mid;
+      }
+      w.omega = (lo + hi) / 2;
+      const slipRatio = (w.omega * w.radius - vx) / denomX;
+      const sx = slipRatio / tire.peakSlip, rho = Math.hypot(sx, sy);
+      w.slipRatio = slipRatio; w.slipAngle = Math.atan(vy / denomY); w.rho = rho;
+      let fx = forceAt(w.omega) - SURF_ROLL[surf] * fz * Math.tanh(vx * 2);
+      let fy = rho > 1e-6 ? -mu * fz * tireCurve(rho) * sy / rho : 0;
       w.fx = fx; w.fy = fy;
-      w.slipSpeed = Math.sqrt((w.omega * w.radius - vx) ** 2 + vy * vy);
-
+      w.slipSpeed = Math.hypot(w.omega * w.radius - vx, vy);
       _f.copy(_wl).multiplyScalar(fx).addScaledVector(_tl, fy);
       this.addForceAt(_f, _cp);
-
-      // Raddrehung: Antrieb, Reifenrückwirkung (stabilisiert), Bremse
-      const omega0 = vx / w.radius;
-      const wFree = w.omega + w.driveTorque / I * dt;
-      let wNew = wFree - (fx + SURF_ROLL[surf] * fz * Math.tanh(vx * 2)) * w.radius / I * dt;
-      if ((wFree - omega0) * (wNew - omega0) < 0) wNew = omega0;
-      const bd = w.brakeTorque / I * dt;
-      if (Math.abs(wNew) <= bd) wNew = 0; else wNew -= Math.sign(wNew) * bd;
-      w.omega = wNew;
 
       // Reifenverschleiß
       if (this.wearRate > 0) {

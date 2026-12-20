@@ -9,6 +9,7 @@
  * Streckenkoordinaten: s = Weg entlang der Mittellinie (0 = Start/Ziel), d = seitlicher Abstand (+ = rechts).
  */
 import { SURF } from '../physics/vehicle.js';
+import { normalBraking } from '../game/presentation.js';
 
 const DS = 2; // Abstand der Abtastpunkte in m
 
@@ -599,7 +600,7 @@ export class Track {
 
   buildRacingLine() {
     const P = this.p, N = this.n;
-    const margin = 1.3;
+    const margin = 2.2; // Radbreite und Spurreserve beim Anbremsen
     const lim = this.roadHalf - margin;
     const off = new Float32Array(N);
     const px = new Float32Array(N), pz = new Float32Array(N);
@@ -675,6 +676,30 @@ export class Track {
       out[i] = lo;
     }
     this.displayProfiles.set(key, out);
+    return out;
+  }
+
+  /** Kurvengrenze mit rückwärts integriertem Bremsweg und Reaktionsreserve. */
+  brakingSpeedProfile(spec, wear = 0) {
+    this.brakingProfiles ??= new Map();
+    const key = spec.id + ':' + Math.round(wear * 20);
+    if (this.brakingProfiles.has(key)) return this.brakingProfiles.get(key);
+    wear = Math.round(wear * 20) / 20;
+    const curve = this.displaySpeedProfile(spec, wear);
+    const v = Float32Array.from(curve, x => x >= spec.phys.topSpeed * .999 ? spec.phys.topSpeed : x * .94);
+    for (let pass = 0; pass < 3; pass++) for (let i = this.n - 1; i >= 0; i--) {
+      const next = (i + 1) % this.n;
+      const slope = (this.p[next].y - this.p[i].y) / DS;
+      const reserve = Math.sqrt(Math.max(.12, 1 - (v[next] / curve[i]) ** 4));
+      const a = Math.max(2, normalBraking(spec, v[next], wear) * reserve + 9.81 * slope);
+      v[i] = Math.min(v[i], Math.sqrt(v[next] ** 2 + 2 * a * DS));
+    }
+    const out = Float32Array.from(v);
+    for (let i = 0; i < this.n; i++) {
+      const steps = Math.ceil(v[i] * .3 / DS);
+      for (let j = 1; j <= steps; j++) out[i] = Math.min(out[i], v[(i + j) % this.n]);
+    }
+    this.brakingProfiles.set(key, out);
     return out;
   }
 

@@ -401,14 +401,21 @@ class Voice {
     this.gearBus = keep(c.createGain()); this.gearBus.gain.value = sys.mix.gears ?? .8;
     this.gearBus.connect(this.out);
     this.gearGain = keep(c.createGain()); this.gearGain.gain.value = 0;
-    this.gearFilter = keep(c.createBiquadFilter()); this.gearFilter.type = 'lowpass'; this.gearFilter.frequency.value = 4200; this.gearFilter.Q.value = .5;
-    const top = keep(c.createBiquadFilter()); top.type = 'lowpass'; top.frequency.value = 4800; top.Q.value = .5;
+    this.gearFilter = keep(c.createBiquadFilter()); this.gearFilter.type = 'lowpass'; this.gearFilter.frequency.value = 6500; this.gearFilter.Q.value = .5;
+    const top = keep(c.createBiquadFilter()); top.type = 'lowpass'; top.frequency.value = 7000; top.Q.value = .5;
     this.gearGain.connect(this.gearFilter).connect(top).connect(this.gearBus);
+    // Pegel hinter Filtern und Motorbus messen; beide laufen danach durch denselben Master.
+    if (c.createAnalyser) {
+      this.engineMeter = keep(c.createAnalyser()); this.engineMeter.fftSize = 1024;
+      this.gearMeter = keep(c.createAnalyser()); this.gearMeter.fftSize = 1024;
+      this.engMix.connect(this.engineMeter); top.connect(this.gearMeter);
+      this.meterSamples = new Float32Array(1024);
+    }
     this.gearOsc = keep(c.createOscillator());
-    this.gearOsc.setPeriodicWave(c.createPeriodicWave(new Float32Array(5), new Float32Array([0, 1, .32, .14, .06])));
+    this.gearOsc.setPeriodicWave(c.createPeriodicWave(new Float32Array(5), new Float32Array([0, 1, .44, .23, .12])));
     this.gearOsc.connect(this.gearGain); this.gearOsc.start();
     this.gearMod = keep(c.createOscillator()); this.gearMod.frequency.value = 11;
-    const mod = keep(c.createGain()); mod.gain.value = 3;
+    const mod = keep(c.createGain()); mod.gain.value = 8;
     this.gearMod.connect(mod).connect(this.gearOsc.detune); this.gearMod.start();
     this.shiftOsc = keep(c.createOscillator()); this.shiftOsc.frequency.value = 175;
     this.shiftGain = keep(c.createGain()); this.shiftGain.gain.value = 0;
@@ -490,12 +497,27 @@ class Voice {
 
   gearSound(st, load) {
     const street = ['lp770', 'm3', 'r34'].includes(this.spec.id);
-    const level = st.local && st.gear ? (street ? .005 : .13) * (st.inside ? 1.65 : .7) : 0;
+    const level = st.local && st.gear ? (street ? .005 : .30) * (st.inside ? 1 : .708) : 0;
     const omega = Math.abs(st.wheelOmega ?? 0), ratio = Math.abs(st.gearRatio ?? 0);
     const teeth = 18 + Math.max(1, Math.abs(st.gear ?? 1)) * 3;
     this.set(this.gearOsc.frequency, Math.max(20, omega / (2 * Math.PI) * ratio * teeth), .018);
-    this.set(this.gearGain.gain, level * Math.min(1, omega / 25) * (.28 + .72 * load), .02);
-    this.set(this.gearFilter.frequency, load > .1 ? 4200 : 2300, .04);
+    let gain = level * Math.min(1, omega / 25) * (.35 + .65 * load);
+    if (this.engineMeter && level && load > .5) {
+      const rms = meter => {
+        meter.getFloatTimeDomainData(this.meterSamples);
+        return Math.sqrt(this.meterSamples.reduce((sum, x) => sum + x * x, 0) / this.meterSamples.length);
+      };
+      const engine = rms(this.engineMeter), gear = rms(this.gearMeter);
+      // 20 log10(Surren/Motor): innen -10,5 dB, außen -13,5 dB bei vollem Getrieberegler.
+      if (engine > .01 && gear > .001) {
+        const target = engine * 10 ** ((st.inside ? -10.5 : -13.5) / 20);
+        const corrected = this.gearGain.gain.value * target / gear;
+        this.gearCalibration = Math.max(.25, Math.min(4, corrected / Math.max(.001, gain)));
+      }
+    }
+    gain *= this.gearCalibration ?? 1;
+    this.set(this.gearGain.gain, gain, .08);
+    this.set(this.gearFilter.frequency, load > .1 ? 6500 : 3600, .04);
     if (st.shift && level) {
       const t = this.c.currentTime, g = this.shiftGain.gain;
       if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);

@@ -28,4 +28,11 @@
 .acc dl div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .acc dt { color: var(--muted); }
 .acc dd { margin: 0; text-align: right; }
+.acc-stats { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.acc-stats h3 { font-size: 15px; margin: 24px 0 8px; }
+.acc-stats ul, .acc-stats ol { list-style: none; padding: 0; margin: 0; }
+.acc-stats li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.acc-stats li b { white-space: nowrap; font: 13px var(--mono); }
+.acc-stats small { display: block; color: var(--muted); margin-top: 4px; }
+img { -webkit-user-drag: none; }
 @media (max-width: 400px) { .acc { padding: 16px; } .acc header button { font-size: 14px; padding-inline: 8px; } }

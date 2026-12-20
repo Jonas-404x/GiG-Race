@@ -3,11 +3,10 @@
  * Arbeitet direkt auf choice (Auto, Farben, Nummer, livery) und meldet jede Änderung über onChange.
  */
 import { PAINT_PRESETS } from '../cars/specs.js';
-import { DESIGNS, SPONSORS, SLOTS, NUMBER_STYLES, FINISHES, LIVERY_PACKS, liveryPackage, cleanLivery, drawLivery } from '../cars/livery.js';
+import { DESIGNS, SPONSORS, SLOTS, NUMBER_STYLES, FINISHES, LIVERY_PACKS, liveryPackage, cleanLivery } from '../cars/livery.js';
 import { escapeHtml } from '../game/hud.js';
 
 const TABS = [['paint', 'Farben'], ['design', 'Muster'], ['number', 'Nummer'], ['stickers', 'Sponsoren']];
-const WHEELS = { f: { x: 0.8, z: 1.3, r: 0.34 }, r: { x: 0.8, z: -1.35, r: 0.35 } };
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const swatches = (key, label, cur, stock) => {
@@ -19,25 +18,7 @@ const swatches = (key, label, cur, stock) => {
 const choices = (key, opts, cur, label) => `<div class="field"><span>${label}</span><div class="seg" role="group" aria-label="${label}" data-seg="${key}">${opts.map(o =>
   `<button type="button" data-v="${o.id}" aria-pressed="${o.id === cur}">${o.name}</button>`).join('')}</div></div>`;
 
-/** Kleines Bild eines Designs: linke Wagenseite auf der aktuellen Lackfarbe */
-function preview(canvas, paint, livery, number = 7) {
-  const S = 768, strip = Math.round(S * 1.5 / 5.1), c = document.createElement('canvas'), g = canvas.getContext('2d');
-  c.width = c.height = S;
-  drawLivery(c.getContext('2d'), S, livery, { number, driver: 'FAHRER', wheels: WHEELS });
-  g.clearRect(0, 0, canvas.width, canvas.height);
-  g.save(); g.scale(canvas.width / 384, canvas.height / 113);
-  g.beginPath(); g.moveTo(6, 90); g.lineTo(6, 48); g.lineTo(90, 43); g.lineTo(125, 8);
-  g.lineTo(235, 8); g.lineTo(276, 43); g.lineTo(365, 53); g.lineTo(378, 90); g.closePath(); g.clip();
-  g.scale(384 / canvas.width, 113 / canvas.height);
-  g.fillStyle = paint; g.fillRect(0, 0, canvas.width, canvas.height);
-  g.drawImage(c, 0, 0, S, strip, 0, 0, canvas.width, canvas.height);
-  g.restore(); g.save(); g.scale(canvas.width / 384, canvas.height / 113);
-  g.fillStyle = '#111820';
-  for (const x of [90, 290]) { g.beginPath(); g.arc(x, 89, 22, 0, Math.PI * 2); g.fill(); }
-  g.fillRect(130, 16, 99, 23); g.restore();
-}
-
-export function renderLivery(root, { choice, spec, name, onChange }) {
+export function renderLivery(root, { choice, spec, name, onChange, thumb }) {
   let mode = 'packs', tab = 'paint', slot = 'door';
   const L = choice.livery = cleanLivery(choice.livery), D = () => DESIGNS.find(d => d.id === L.design) || DESIGNS[0];
   const done = (redraw = true) => { choice.livery = L; choice.liveryReady = 1; onChange(); if (redraw) draw(); };
@@ -66,9 +47,9 @@ export function renderLivery(root, { choice, spec, name, onChange }) {
     const active = pack => choice.color === pack.color && choice.accent === pack.accent && choice.number === pack.number && JSON.stringify(L) === JSON.stringify(pack.livery);
     root.innerHTML = `<div class="lab-tabs lab-modes" role="group" aria-label="Design wählen"><button type="button" data-mode="packs" aria-pressed="${mode === 'packs'}">Fertige Designs</button><button type="button" data-mode="custom" aria-pressed="${mode === 'custom'}">Selbst anpassen</button></div>`
       + (mode === 'custom' ? `<div class="lab-tabs" role="group" aria-label="Bereich">${TABS.map(([k, l]) => `<button type="button" data-lab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>` : '')
-      + `<div class="lab-body">${mode === 'packs' ? `<p class="lab-hint">Farben, Nummer und Sponsoren mit einem Klick.</p><div class="row-btn"><button type="button" class="soft" data-act="random">Zufall</button><button type="button" class="soft" data-act="bare">Ohne alles</button></div><div class="designs packages">${LIVERY_PACKS.map(p => `<button type="button" data-pack="${p.id}" aria-pressed="${active(p)}"><canvas width="384" height="113" aria-hidden="true"></canvas><span>${p.name}</span><small>Nr. ${p.number} · ${SPONSORS.find(s => s.id === p.livery.st.door).name}</small></button>`).join('')}</div>` : page[tab]()}</div>`;
+      + `<div class="lab-body">${mode === 'packs' ? `<p class="lab-hint">Farben, Nummer und Sponsoren mit einem Klick.</p><div class="row-btn"><button type="button" class="soft" data-act="random">Zufall</button><button type="button" class="soft" data-act="bare">Ohne alles</button></div><div class="designs packages">${LIVERY_PACKS.map(p => `<button type="button" data-pack="${p.id}" aria-pressed="${active(p)}"><canvas width="512" height="256" aria-hidden="true"></canvas><span>${p.name}</span></button>`).join('')}</div>` : page[tab]()}</div>`;
     const body = root.querySelector('.lab-body'); body.scrollTop = keep;
-    body.querySelectorAll('[data-pack]').forEach(b => { const p = LIVERY_PACKS.find(p => p.id === b.dataset.pack); preview(b.firstChild, p.color, p.livery, p.number); });
+    body.querySelectorAll('[data-pack]').forEach(b => { const p = LIVERY_PACKS.find(p => p.id === b.dataset.pack); if (thumb) Promise.resolve().then(() => thumb(p, b.firstChild)).catch(() => {}); });
   }
   const setColor = (key, c, redraw) => { if (key === 'a' || key === 'b') L[key] = c; else choice[key] = c; done(redraw); };
 

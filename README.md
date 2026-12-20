@@ -151,6 +151,7 @@ tests/                    Physik- und Streckenprüfungen (node tests/…)
 ## Quellen
 
 - Automodelle: Urheber und Lizenzen stehen in [public/models/CREDITS.md](public/models/CREDITS.md)
+- Boxengarage (Poly Haven, Microsoft Rocketbox): [public/models/GARAGE-CREDITS.md](public/models/GARAGE-CREDITS.md)
 - Tonaufnahmen für Reifen und Auspuff: [public/audio/CREDITS.md](public/audio/CREDITS.md)
 - Streckenverläufe: [TUMFTM racetrack-database](https://github.com/TUMFTM/racetrack-database), LGPL-3.0
 - Wälder, Gebäude und Gewässer: © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), ODbL. Die daraus abgeleiteten Dateien in `public/tracks/` stehen ebenfalls unter der ODbL

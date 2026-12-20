@@ -1,22 +1,23 @@
-/* GT3-Folien: ein Atlas mit linker Seite, rechter Seite und Draufsicht.
+/* GT3-Folien: ein Atlas mit Seiten, Draufsicht und eigenen Stirnflächen.
    Alle Maße in Metern, durchsichtige Stellen zeigen den Lack. Kein DOM beim Import. */
 const LEN = 5.1, HIGH = 1.5, WIDE = 2.1, PAD = 0.004;
 const FONT = '"IBM Plex Sans", Arial, sans-serif';
+export const LIVERY_ATLAS = Object.freeze({ side: 0.22, top: 0.30, end: 0.26 });
 export const DESIGNS = [
   ['none', 'Ohne', '#ffffff', '#111820'],
-  ['center', 'Mittelstreifen', '#f4f3ec', '#e63838'],
-  ['offset', 'Doppelspur', '#ffc936', '#192c54'],
-  ['wedges', 'Keile', '#ed482b', '#fcce36'],
-  ['shards', 'Splitter', '#14b9ba', '#172642'],
+  ['center', 'Mittelstreifen', '#e8e5da', '#c83e36'],
+  ['offset', 'Doppelspur', '#e8b94b', '#243c61'],
+  ['wedges', 'Keile', '#d94a32', '#e6b956'],
+  ['shards', 'Splitter', '#259f9f', '#223b50'],
   ['dots', 'Punktraster', '#704ae8', '#c5f646'],
   ['half', 'Halbseite', '#113eb6', '#f4eee1'],
-  ['hex', 'Waben', '#e8b937', '#222b3b'],
-  ['edges', 'Kanten', '#42e5d0', '#f4f3ec'],
+  ['hex', 'Waben', '#ba9854', '#233c33'],
+  ['edges', 'Kanten', '#59bfad', '#deded4'],
   ['wave', 'Welle', '#087fbf', '#c7eff4'],
   ['digital', 'Digital', '#45534b', '#b9c9a0'],
-  ['retro', 'Siebziger', '#e85e24', '#f1bf53'],
+  ['retro', 'Siebziger', '#cf5b32', '#d9ac64'],
   ['arrow', 'Pfeilschwung', '#c72b54', '#efefdb'],
-  ['blocks', 'Blockfarben', '#2447be', '#f2c740'],
+  ['blocks', 'Blockfarben', '#31549b', '#d7ae4c'],
   ['carbon', 'Carbonkante', '#18222d', '#677481']
 ].map(([id, name, a, b]) => ({ id, name, colors: [a, b] }));
 
@@ -141,22 +142,22 @@ function line(g, c, w, points) {
 }
 /* Gemeinsame Zeichnung: x = Länge (+ vorn), y = Höhe bzw. Breite. */
 function art(g, id, A, B, top) {
-  const lo = top ? -WIDE / 2 : 0, h = top ? WIDE : HIGH;
+  const lo = 0, h = top ? WIDE / 2 : HIGH;
   const band = (c, y, w) => rect(g, c, -LEN / 2, y, LEN, w);
   switch (id) {
     case 'center':
       band(B, top ? -0.22 : 0.23, top ? 0.44 : 0.15);
       band(A, top ? -0.17 : 0.26, top ? 0.34 : 0.09); break;
     case 'offset':
-      for (const y of top ? [-0.48, -0.12] : [0.23, 0.43]) {
+      for (const y of top ? [0.12, 0.46] : [0.23, 0.43]) {
         band(B, y - 0.025, top ? 0.27 : 0.14); band(A, y, top ? 0.22 : 0.09);
       } break;
     case 'wedges':
-      poly(g, B, [[-2.55, lo], [2.55, lo], [-1.4, lo + h]]);
-      poly(g, A, [[-2.55, lo], [1.9, lo], [-2.55, lo + h * 0.82]]); break;
+      poly(g, B, [[-2.55, lo], [2.55, lo], [1.5, lo + h * 0.24], [-2.55, lo + h * 0.76]]);
+      poly(g, A, [[-2.55, lo], [2.55, lo], [1.5, lo + h * 0.18], [-2.55, lo + h * 0.64]]); break;
     case 'shards':
-      poly(g, A, [[-2.55, lo], [-0.6, lo], [1.1, lo + h * 0.86], [-1.6, lo + h]]);
-      poly(g, B, [[-1.6, lo], [0.3, lo + h * 0.73], [2.55, lo + h], [0.8, lo + h * 0.18]]); break;
+      poly(g, B, [[-2.55, lo + h * 0.12], [2.55, lo + h * 0.46], [2.55, lo + h * 0.7], [-2.55, lo + h * 0.48]]);
+      poly(g, A, [[-2.55, lo + h * 0.18], [2.55, lo + h * 0.5], [2.55, lo + h * 0.64], [-2.55, lo + h * 0.4]]); break;
     case 'dots':
       for (let i = 0; i < 38; i++) for (let j = 0; j < 15; j++) {
         const r = 0.052 * (1 - i / 39);
@@ -201,8 +202,8 @@ function art(g, id, A, B, top) {
       for (const [o, c] of [[0, B], [0.16, A]]) poly(g, c, [[2.55, lo + h * 0.7 + o], [-0.6, lo + h * 0.5 + o], [-2.55, lo + 0.12 + o], [-1.1, lo + h * 0.69 + o], [2.55, lo + h * 0.9 + o]]);
       break;
     case 'blocks':
-      rect(g, A, -2.55, lo, 1.65, h); rect(g, B, 1.05, lo, 1.5, h);
-      rect(g, B, -0.82, lo, 0.08, h); break;
+      poly(g, B, [[-2.55, lo], [2.55, lo], [2.55, lo + h * 0.32], [-1.6, lo + h * 0.82], [-2.55, lo + h * 0.82]]);
+      poly(g, A, [[-2.55, lo], [2.55, lo], [2.55, lo + h * 0.23], [-1.6, lo + h * 0.72], [-2.55, lo + h * 0.72]]); break;
     case 'carbon':
       band(A, lo, top ? 0.48 : 0.42);
       for (let i = 0; i < 104; i++) for (let j = 0; j < 8; j++) {
@@ -224,7 +225,8 @@ function label(g, s, w, h, fill = '#ffffff', outline = '#111820') {
 function logo(g, id, w, h) {
   if (id.startsWith('t:')) { label(g, id.slice(2), w, h * 0.68); return; }
   const i = brands.get(id), [, name, sub, ink] = BRANDS[i];
-  g.save(); g.scale(w / 3.6, h / 0.8);
+  const scale = Math.min(w / 3.6, h / 0.8);
+  g.save(); g.scale(scale, scale);
   rect(g, '#111820', -1.8, -0.4, 3.6, 0.8);
   g.save(); g.translate(-1.36, 0); g.strokeStyle = ink; g.lineWidth = 0.055;
   // 16 eigenständige Bildmarken: Reifen, Tropfen, Scheibe, Signal, Uhr, Blitz …
@@ -258,7 +260,7 @@ function options(opts = {}) {
     r: Number.isFinite(w?.r) ? Math.max(0.15, Math.min(0.65, w.r)) : 0.36 });
   const f = wheel(opts.wheels?.f, 1.4), r = wheel(opts.wheels?.r, -1.35);
   return { number: typeof opts.number === 'number' && Number.isFinite(opts.number) || typeof opts.number === 'string'
-    ? String(opts.number).replace(/[^0-9]/g, '').slice(0, 3) : '', driver: text(opts.driver, 24), wheels: { f, r } };
+    ? String(opts.number).replace(/[^0-9]/g, '').slice(0, 3) : '', driver: text(opts.driver, 24), tailY: Number.isFinite(opts.tailY) ? Math.max(0.5, Math.min(1.1, opts.tailY)) : 0.76, wheels: { f, r } };
 }
 /* Immer in einer begrenzten Fläche zeichnen, damit auch lange Namen Räder meiden. */
 function placed(g, x, y, w, h, side, draw) {
@@ -277,27 +279,45 @@ export function drawLivery(g, size, input, opts = {}) {
   const gap = Math.max(0, Math.min(d - (r.z + r.r + 0.09), f.z - f.r - 0.09 - d) * 2);
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, size, size);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  for (let row = 0; row < 3; row++) {
-    const top = row === 2, start = row * HIGH / LEN, span = (top ? WIDE : HIGH) / LEN;
-    const sx = size * (1 - PAD * 2) / LEN, sy = size * (span - PAD * 2) / (top ? WIDE : HIGH);
-    const side = row === 0 ? -1 : 1;
-    g.save(); g.beginPath(); g.rect(0, start * size, size, span * size); g.clip();
-    g.translate(size / 2, size * (top ? start + span / 2 : start + span - PAD));
-    g.scale(top ? sx : sx * side, -sy);
-    // Halbseite: eine Flanke bleibt Lack, die andere trägt Farbe A.
-    if (!(l.design === 'half' && row === 1)) art(g, l.design, A, B, top);
-    const put = (x, y, w, h, fn) => placed(g, x, y, w, h, top ? 0 : side, fn);
-    if (l.num !== 'none' && o.number) put(top ? -0.2 : d, top ? 0 : 0.64, top ? 0.58 : Math.min(0.62, gap), 0.42,
-      (w, h) => number(g, l.num, o.number, w, h));
-    if (!top && l.name && o.driver) put(d, 1.23, Math.min(1.05, gap), 0.085, (w, h) => label(g, o.driver, w, h * 0.7));
-    const slots = top ? {
-      hood: [1.55, 0, 1.05, 0.23], roof: [-0.65, 0, 0.95, 0.21], tail: [-2.06, 0, 0.95, 0.2]
-    } : {
-      door: [d, 0.96, Math.min(1.0, gap), 0.19], sill: [d, 0.24, Math.min(1.3, gap), 0.12],
-      front: [f.z, Math.min(HIGH - 0.1, 2 * f.r + 0.19), 0.67, 0.16],
-      rear: [r.z, Math.min(HIGH - 0.1, 2 * r.r + 0.19), 0.67, 0.16]
-    };
-    for (const [id, [x, y, w, h]] of Object.entries(slots)) if (l.st[id]) put(x, y, w, h, (a, b) => { if (id === 'tail') g.rotate(Math.PI); logo(g, l.st[id], a, b); });   // Heck: von hinten lesbar
+  // Linke Hälfte: Formen. Rechte Hälfte: getrennte Beschriftung.
+  for (let layer = 0; layer < 2; layer++) for (let row = 0; row < 5; row++) {
+    const top = row === 2, end = row > 2, side = row === 0 ? -1 : 1;
+    const start = row < 2 ? row * 0.22 : top ? 0.44 : 0.74;
+    const span = row < 2 ? 0.22 : top ? 0.30 : 0.26;
+    const left = end && row === 4 ? 0.5 : 0, width = end ? 0.5 : 1;
+    const sx = size * (width - 2 * PAD) / (end ? WIDE : LEN);
+    const sy = size * (span - 2 * PAD) / (top ? WIDE : HIGH);
+    g.save(); g.translate(layer * size / 2, 0); g.scale(0.5, 1);
+    g.beginPath(); g.rect(left * size, start * size, width * size, span * size); g.clip();
+    g.translate((left + width / 2) * size, size * (top ? start + span / 2 : start + span - PAD));
+    g.scale(end ? sx : top ? sx : sx * side, -sy);
+    if (!layer) {
+      if (end) {
+        if (l.design !== 'none') {
+          poly(g, B, [[-0.64, 0.25], [0.64, 0.25], [0.38, 1.15], [-0.38, 1.15]]);
+          rect(g, A, -0.24, 0.25, 0.48, 0.9);
+          if (l.design === 'half') rect(g, A, 0, 0, WIDE / 2, HIGH);
+        }
+      } else if (top && l.design !== 'half') {
+        for (const sign of [-1, 1]) {
+          g.save(); g.scale(1, sign); g.beginPath(); g.rect(-LEN / 2, 0, LEN, WIDE / 2); g.clip();
+          art(g, l.design, A, B, true); g.restore();
+        }
+      } else if (!(l.design === 'half' && row === 1)) art(g, l.design, A, B, top);
+    } else {
+      const put = (x, y, w, h, fn) => placed(g, x, y, w, h, top ? 0 : end ? 1 : side, fn);
+      if (!end && l.num !== 'none' && o.number) put(top ? -0.2 : d, top ? 0 : 0.6,
+        top ? 0.58 : Math.min(0.62, gap), 0.42, (w, h) => number(g, l.num, o.number, w, h));
+      if (row < 2 && l.name && o.driver) put(d, 1.23, Math.min(1.05, gap), 0.085, (w, h) => label(g, o.driver, w, h * 0.7));
+      const slots = end ? (row === 4 ? { tail: [0, o.tailY, 0.96, 0.16] } : {}) : top ? {
+        hood: [1.55, 0, 1.05, 0.23], roof: [-0.65, 0, 0.95, 0.21]
+      } : {
+        door: [d, 0.96, Math.min(1.0, gap), 0.19], sill: [d, 0.24, Math.min(1.3, gap), 0.12],
+        front: [f.z, Math.min(HIGH - 0.1, 2 * f.r + 0.19), 0.67, 0.16],
+        rear: [r.z, Math.min(HIGH - 0.1, 2 * r.r + 0.19), 0.67, 0.16]
+      };
+      for (const [id, [x, y, w, h]] of Object.entries(slots)) if (l.st[id]) put(x, y, w, h, (a, b) => logo(g, l.st[id], a, b));
+    }
     g.restore();
   }
   g.restore();
@@ -313,7 +333,7 @@ export function acquireLivery(THREE, input, opts = {}, size = 2048) {
   const D = designs.get(l.design);
   if (!threeIds.has(THREE)) threeIds.set(THREE, ++nextThreeId);
   const key = JSON.stringify([threeIds.get(THREE), l.design, l.a || D.colors[0], l.b || D.colors[1], l.num,
-    l.num === 'none' ? '' : o.number, l.name ? o.driver : '', l.st, o.wheels, size]);
+    l.num === 'none' ? '' : o.number, l.name ? o.driver : '', l.st, o.wheels, o.tailY, size]);
   let e = cache.get(key);
   if (!e) {
     const c = document.createElement('canvas'); c.width = c.height = size;
@@ -343,35 +363,50 @@ export function wrapPaint(material, uniforms, offset = {}) {
   const shift = { value: { x: coord('x'), y: coord('y'), z: typeof offset === 'number' && Number.isFinite(offset) ? offset : coord('z') } };
   material.onBeforeCompile = function (s, renderer) {
     previous?.call(this, s, renderer);
-    Object.assign(s.uniforms, uniforms, { uLivOffset: shift });
+    Object.assign(s.uniforms, { uLivTailZ: { value: -1.65 }, uLivTailY: { value: 0.76 } }, uniforms, { uLivOffset: shift });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uLivOffset; varying vec3 vLP, vLN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position + uLivOffset; vLN = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uLiv; uniform float uLivOn; varying vec3 vLP, vLN;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uLiv; uniform float uLivOn; uniform float uLivTailZ, uLivTailY; varying vec3 vLP, vLN;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec3 n = abs(normalize(vLN));
-        float strip = ${HIGH / LEN}, pad = ${PAD};
-        float z = vLP.z / ${LEN}, y = vLP.y / ${HIGH};
-        float top = ${WIDE / LEN};
-        vec2 a = vec2(0.5 + (vLP.x > 0.0 ? -z : z) * (1.0 - 2.0 * pad),
-          1.0 - (vLP.x > 0.0 ? strip : 2.0 * strip) + pad + y * (strip - 2.0 * pad));
-        vec2 b = vec2(0.5 + z * (1.0 - 2.0 * pad),
-          top * 0.5 + vLP.x / ${WIDE} * (top - 2.0 * pad));
-        // Ableitungen vor Auswahl und Klammerung: keine verschmierten Projektionskanten.
-        vec2 ax = dFdx(a), ay = dFdy(a), bx = dFdx(b), by = dFdy(b);
-        float base = vLP.x > 0.0 ? 1.0 - strip : 1.0 - 2.0 * strip;
-        a = clamp(a, vec2(pad, base + pad), vec2(1.0 - pad, base + strip - pad));
-        b = clamp(b, vec2(pad), vec2(1.0 - pad, top - pad));
-        vec4 sideInk = textureGrad(uLiv, a, ax, ay);
-        vec4 topInk = textureGrad(uLiv, b, bx, by);
-        // Nase und Heck führen die Draufsicht fort; obere Seitenkante weich überblenden.
-        float side = smoothstep(0.48, 0.72, n.x) * (1.0 - smoothstep(0.8, 1.0, n.z / max(n.x, 0.001)));
-        vec4 ink = mix(vec4(topInk.rgb * topInk.a, topInk.a), vec4(sideInk.rgb * sideInk.a, sideInk.a), side);
+        float pad = 0.004;
+        vec2 sideUV = vec2(0.5 + (vLP.x > 0.0 ? -vLP.z : vLP.z) / 5.1 * (1.0 - 2.0 * pad),
+          (vLP.x > 0.0 ? 0.78 : 0.56) + pad + vLP.y / 1.5 * (0.22 - 2.0 * pad));
+        vec2 topUV = vec2(0.5 + vLP.z / 5.1 * (1.0 - 2.0 * pad),
+          0.41 + vLP.x / 2.1 * (0.30 - 2.0 * pad));
+        bool rear = vLP.z < 0.0;
+        vec2 endUV = vec2((rear ? 0.75 : 0.25) + (rear ? -vLP.x : vLP.x) / 2.1 * (0.5 - 2.0 * pad),
+          pad + vLP.y / 1.5 * (0.26 - 2.0 * pad));
+        vec3 weights = n * n; weights *= weights; weights *= weights;
+        weights /= max(dot(weights, vec3(1.0)), 0.001);
+        // Gemeinsamer Grundlack an den Kanten aller fünf Flächen.
+        vec3 edge = vec3(1.0 - abs(vLP.z) / 2.55, 1.0 - abs(vLP.x) / 1.05, 1.0 - abs(vLP.x) / 1.05);
+        edge *= vec3(min(vLP.y, 1.5 - vLP.y), 1.0 - abs(vLP.z) / 2.55, min(vLP.y, 1.5 - vLP.y));
+        edge = smoothstep(vec3(0.0), vec3(0.12), edge);
+        vec2 a = sideUV * vec2(0.5, 1.0), b = topUV * vec2(0.5, 1.0), c = endUV * vec2(0.5, 1.0);
+        vec2 ax = dFdx(a), ay = dFdy(a), bx = dFdx(b), by = dFdy(b), cx = dFdx(c), cy = dFdy(c);
+        a = clamp(a, vec2(pad * 0.5, vLP.x > 0.0 ? 0.78 + pad : 0.56 + pad), vec2(0.5 - pad * 0.5, vLP.x > 0.0 ? 1.0 - pad : 0.78 - pad));
+        b = clamp(b, vec2(pad * 0.5, 0.26 + pad), vec2(0.5 - pad * 0.5, 0.56 - pad));
+        c = clamp(c, vec2(rear ? 0.25 + pad * 0.5 : pad * 0.5, pad), vec2(rear ? 0.5 - pad * 0.5 : 0.25 - pad * 0.5, 0.26 - pad));
+        vec4 si = textureGrad(uLiv, a, ax, ay), ti = textureGrad(uLiv, b, bx, by), ei = textureGrad(uLiv, c, cx, cy);
+        vec4 ink = vec4(si.rgb * si.a, si.a) * weights.x * edge.x
+          + vec4(ti.rgb * ti.a, ti.a) * weights.y * edge.y + vec4(ei.rgb * ei.a, ei.a) * weights.z * edge.z;
         float enabled = clamp(uLivOn, 0.0, 1.0);
-        diffuseColor.rgb = diffuseColor.rgb * (1.0 - ink.a * enabled) + ink.rgb * enabled;
+        vec3 base = diffuseColor.rgb * (1.0 - ink.a * enabled) + min(ink.rgb, vec3(0.8) * ink.a) * enabled;
+        si = textureGrad(uLiv, a + vec2(0.5, 0.0), ax, ay);
+        ti = textureGrad(uLiv, b + vec2(0.5, 0.0), bx, by);
+        ei = textureGrad(uLiv, c + vec2(0.5, 0.0), cx, cy);
+        // Schrift nur auf flachen Flächen; hinten nur am Heckabschluss.
+        vec3 decals = smoothstep(vec3(0.70, 0.92, 0.92), vec3(0.78, 0.98, 0.98), n);   // Türen sind gewölbt
+        decals.x *= vLN.x * vLP.x > 0.0 ? 1.0 : 0.0;
+        decals.y *= vLN.y > 0.0 && vLP.y > 0.55 ? 1.0 : 0.0;
+        decals.z *= rear && vLN.z < 0.0 && vLP.z < uLivTailZ && abs(vLP.y - uLivTailY) < 0.10 ? 1.0 : 0.0;
+        ink = vec4(si.rgb * si.a, si.a) * decals.x + vec4(ti.rgb * ti.a, ti.a) * decals.y + vec4(ei.rgb * ei.a, ei.a) * decals.z;
+        diffuseColor.rgb = min(base * (1.0 - ink.a * enabled) + min(ink.rgb, vec3(0.8) * ink.a) * enabled, vec3(0.8));
       }`);
   };
-  material.customProgramCacheKey = () => oldKey + '|gig-gt3-livery-1';
+  material.customProgramCacheKey = () => oldKey + '|gig-gt3-livery-3';
   material.needsUpdate = true;
   return material;
 }

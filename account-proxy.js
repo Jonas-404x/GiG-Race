@@ -6,7 +6,7 @@ const PATHS = new Map([
   ['POST /register/start', '/api/register/start'], ['POST /register', '/api/register'],
   ['POST /race', '/api/race']
 ]);
-const limits = new Map(), MAX = 48 * 1024;
+const limits = new Map(), MAX = 160 * 1024;
 function send(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));

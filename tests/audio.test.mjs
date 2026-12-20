@@ -101,7 +101,7 @@ test('Last, Schub, Stopp und ungültige Nachrichten bleiben stabil', () => {
 });
 
 const engineSource = await readFile(new URL('engineAudio.js', root), 'utf8');
-function webAudio({ rejectWorklet = false, noWorklet = false } = {}) {
+function webAudio({ rejectWorklet = false, noWorklet = false, meters = false } = {}) {
   const timers = [], nodes = [], worklets = [];
   class Param {
     value = 0;
@@ -125,7 +125,14 @@ function webAudio({ rejectWorklet = false, noWorklet = false } = {}) {
   }
   class Context {
     sampleRate = 48000; currentTime = 0; state = 'running'; destination = new Node();
-    constructor() { if (!noWorklet) this.audioWorklet = { addModule: async () => { if (rejectWorklet) throw new Error('Worklet gesperrt'); } }; }
+    constructor() {
+      if (!noWorklet) this.audioWorklet = { addModule: async () => { if (rejectWorklet) throw new Error('Worklet gesperrt'); } };
+      if (meters) this.createAnalyser = () => {
+        const n = new Node(); n.rms = 0;
+        n.getFloatTimeDomainData = data => data.fill(n.rms);
+        return n;
+      };
+    }
     createGain() { return new Node(); }
     createStereoPanner() { return new Node(); }
     createDynamicsCompressor() { const n = new Node(); n.kind = 'compressor'; return n; }
@@ -205,10 +212,10 @@ test('Pause blendet in 80 ms ohne Drehzahländerung; Getriebe folgt Rädern, Gan
   car.update(state);
   const voice = car.voice, frequency = voice.gearOsc.frequency.value, outside = voice.gearGain.gain.value;
   assert.ok(frequency > 1000 && outside > .08);
-  car.update({...state,inside:true}); assert.ok(voice.gearGain.gain.value > outside*2);
+  car.update({...state,inside:true}); assert.ok(voice.gearGain.gain.value > outside*1.4);
   const inside = voice.gearGain.gain.value;
   car.update({...state,inside:true,load:0,throttle:0}); assert.ok(voice.gearGain.gain.value < inside*.4);
-  assert.equal(voice.gearFilter.frequency.value,2300);
+  assert.equal(voice.gearFilter.frequency.value,3600);
   car.update({...state,wheelOmega:75}); assert.equal(voice.gearOsc.frequency.value,frequency/2);
   car.update({...state,gear:4,gearRatio:4}); assert.notEqual(voice.gearOsc.frequency.value,frequency);
   car.update({...state,shift:true}); assert.equal(voice.shiftGain.gain.rampTime,.045);
@@ -220,6 +227,23 @@ test('Pause blendet in 80 ms ohne Drehzahländerung; Getriebe folgt Rädern, Gan
   const road = system.createCarSound(CARS.find(c=>c.id==='m3').sound);
   road.update(state); assert.ok(road.voice.gearGain.gain.value < outside*.05);
   for (const c of [car,road]) c.dispose(); tick();
+});
+
+test('Getriebe gleicht gemessenen Filterverlust auf -10,5/-13,5 dB aus', async () => {
+  const {system,tick}=webAudio({meters:true}); await system.ready;
+  const car=system.createCarSound(CARS[0].sound), v=car.voice;
+  const st={rpm:6000,gear:3,wheelOmega:150,gearRatio:5,local:true,load:1,throttle:1};
+  for(const inside of [true,false]) {
+    v.gearCalibration=1; v.gearGain.gain.value=.2;
+    v.engineMeter.rms=.5; v.gearMeter.rms=.08;
+    car.update({...st,inside});
+    const result=.08*v.gearGain.gain.value/.2;
+    const db=20*Math.log10(result/.5);
+    assert.ok(Math.abs(db-(inside?-10.5:-13.5))<1e-5);
+  }
+  assert.ok(v.engMix.connections.some(c=>c.node===v.engineMeter));
+  assert.equal(v.gearBus.connections[0].node,v.out);
+  car.dispose(); tick();
 });
 
 for (const options of [{ noWorklet: true }, { rejectWorklet: true }]) test(`Ersatzklang und Pause: ${JSON.stringify(options)}`, async () => {

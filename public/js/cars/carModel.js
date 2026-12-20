@@ -10,10 +10,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifyMaterials, syncEmissive } from '../gfxUtil.js';
-import { acquireLivery, wrapPaint } from './livery.js';
+import { acquireLivery, wrapPaint, liveryPackage } from './livery.js';
 
 let loader = null;
-function getLoader() {
+export function getLoader() {
   return (loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/')));
 }
 
@@ -74,6 +74,10 @@ function pack(list, id) {
   for (const { role, geo, mat } of list) {
     if (id === 'porsche992' && /^k_(EXT|INT)_BANNER$/i.test(role)) continue;                               // Schriftzug auf der Scheibe, nahm im Cockpit die Sicht
     if (id === 'ferrari296' && role === 'k_mat_73') continue;                                              // Startnummer 54 des Originals
+    if (id === 'porsche992') {                                                                             // hintere Felge: weiße und graue Fläche lagen aufeinander und flimmerten
+      if (/^k_EXT_RIM_BLUR/.test(role)) continue;                                                          // Bild einer drehenden Felge vor der echten
+      if (role === 'k_EXT_RIM_1') { mat.color.set(0x505050); mat.metalness = 1; mat.roughness = 0.45; }
+    }
     if (/^k_phong/.test(role)) { out.push({ role: 'paint', geo, mat: null }); continue; }   // Werksdekor des McLaren: in Wagenfarbe
     const free = role.startsWith('k_') && !mat.map && !mat.normalMap && !mat.transparent && !mat.emissiveMap
       && mat.emissive.getHex() === 0 && !IS_TAIL.test(role) && !IS_HEAD.test(role);
@@ -139,7 +143,7 @@ function bodySpots(id, parts, info) {
 }
 
 const FINISH = {                      // Lackarten: [Rauheit, Metall, Klarlack, Rauheit Klarlack, Spiegelung]
-  gloss: [0.32, 0.15, 1, 0.04, 1], metallic: [0.28, 0.65, 1, 0.05, 1.05], satin: [0.42, 0.35, 0.35, 0.35, 0.8], matt: [0.72, 0.1, 0, 1, 0.45], chrome: [0.08, 1, 0.5, 0.02, 1.35]
+  gloss: [0.34, 0.05, 1, 0.055, 1], metallic: [0.38, 0.42, 1, 0.065, 1], satin: [0.46, 0.08, 0.65, 0.28, 0.85], matt: [0.78, 0.02, 0.15, 0.6, 0.55], chrome: [0.12, 1, 1, 0.045, 1.1]
 };
 
 function loadVariant(id, v) {
@@ -169,7 +173,7 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
   const p = spec.phys, info = infos.get(spec.id);
   // Extrem-Leistung: eigenes Auto in der leichten, Gegner nur in der fernen Fassung
   const light = opts.simple && ready.get(spec.id + (opts.own === false ? '|far' : '|low'));
-  const near = light || (ready.get(spec.id + '|') && opts.own !== false ? ready.get(spec.id + '|') : ready.get(spec.id + '|low') || ready.get(spec.id + '|'));
+  const near = (opts.preview && ready.get(spec.id + '|low')) || light || (ready.get(spec.id + '|') && opts.own !== false ? ready.get(spec.id + '|') : ready.get(spec.id + '|low') || ready.get(spec.id + '|'));
   if (!near || !info) throw new Error('Automodell nicht geladen: ' + spec.id);
   const far = opts.own === false && !light ? ready.get(spec.id + '|far') : null;
 
@@ -192,9 +196,45 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
     pack_metal: std({ vertexColors: true, roughness: 0.32, metalness: 0.85 })
   };
   own.bonnet = own.boot = own.paint;
-  // Eigenes Design: eine Textur je Auto, vom Shader auf Seiten und Oberseite verteilt
-  const wrap = livery.livery && acquireLivery(THREE, livery.livery, { number: livery.number, driver: livery.name, wheels: info.wheels }, opts.texture || 2048);
-  if (wrap) wrapPaint(own.paint, { uLiv: { value: wrap.texture }, uLivOn: { value: 1 } }, 0);
+  const tailY = Math.max(0.55, Math.min(0.95, info.wheels.r.r * 2 + 0.07));
+  let tailZ = -Math.min(info.length || p.length, p.length) * 0.34;
+  for (const e of near.body) if (/^(paint|livery|bonnet|boot)$/.test(e.role)) {
+    const pos = e.geo.attributes.position, normal = e.geo.attributes.normal;
+    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i)) < 0.5 && Math.abs(pos.getY(i) - tailY) < 0.10 && normal.getZ(i) < -0.85)
+      tailZ = Math.min(tailZ, pos.getZ(i) + 0.12);
+  }
+  let wrap = null;
+  const uniforms = { uLiv: { value: null }, uLivOn: { value: 0 }, uLivTailY: { value: tailY }, uLivTailZ: { value: tailZ } };
+  const flakes = { value: 0 };
+  own.paint.onBeforeCompile = shader => {
+    shader.uniforms.uPaintFlakes = flakes;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPaintPos; varying float vPaintDistance;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaintPos = position; vPaintDistance = length((modelViewMatrix * vec4(position, 1.0)).xyz);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPaintFlakes; varying vec3 vPaintPos; varying float vPaintDistance;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = min(diffuseColor.rgb, vec3(0.8));')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        vec3 cell = floor(vPaintPos * 1800.0);
+        float grain = fract(dot(cell, vec3(0.1031, 0.11369, 0.13787)));
+        float footprint = max(max(fwidth(vPaintPos.x), fwidth(vPaintPos.y)), fwidth(vPaintPos.z)) * 1800.0;
+        float closeFlakes = (1.0 - smoothstep(0.7, 2.8, vPaintDistance)) * (1.0 - smoothstep(0.5, 1.5, footprint)) * uPaintFlakes;
+        roughnessFactor = clamp(roughnessFactor + (grain - 0.5) * 0.055 * closeFlakes, 0.05, 1.0);`);
+  };
+  own.paint.customProgramCacheKey = () => 'gig-autolack-2';
+  wrapPaint(own.paint, uniforms);
+  const setLivery = choice => {
+    const finish = FINISH[choice.livery?.fin] || FINISH.gloss;
+    own.paint.color.set(choice.color || spec.defaultColor);
+    own.paint.color.r = Math.min(0.8, own.paint.color.r); own.paint.color.g = Math.min(0.8, own.paint.color.g); own.paint.color.b = Math.min(0.8, own.paint.color.b);
+    [own.paint.roughness, own.paint.metalness, own.paint.clearcoat, own.paint.clearcoatRoughness] = finish;
+    own.paint.userData.ei = finish[4]; own.paint.envMapIntensity = finish[4] * envScale;
+    flakes.value = choice.livery?.fin === 'metallic' ? 1 : 0;
+    own.accent.color.set(choice.accent || spec.defaultAccent); own.caliper.color.copy(own.accent.color);
+    const next = choice.livery && acquireLivery(THREE, choice.livery, { number: choice.number, driver: choice.name, wheels: info.wheels, tailY }, opts.texture || 2048);
+    uniforms.uLiv.value = next?.texture || null; uniforms.uLivOn.value = next ? 1 : 0;
+    wrap?.release(); wrap = next;
+    for (const m of [own.paint, own.accent, own.caliper]) if (m._lambert) m._lambert.color.copy(m.color);
+  };
+  setLivery(livery);
   // Leuchten mit eigener Textur behalten ihr Bild und leuchten in dessen Muster
   const lamps = new Map();
   const lampOf = (e) => {
@@ -280,7 +320,7 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
   const rest = [0, 1, 2, 3].map(i => info.wheels[i < 2 ? 'f' : 'r'].r - p.cgHeight);
 
   const model = {
-    root, brakeMat: own.tail, headMat: own.head, eye, bonnet, bumper, hasCockpit: !!eye,
+    root, setLivery, brakeMat: own.tail, headMat: own.head, eye, bonnet, bumper, hasCockpit: !!eye,
     syncFromVehicle(v) {
       root.position.copy(v.pos); root.quaternion.copy(v.quat);
       for (let i = 0; i < 4; i++) {
@@ -299,12 +339,123 @@ export function buildCarModel(spec, livery = {}, opts = {}) {
     /** Cockpitkamera: Scheiben ausblenden, sonst liegt ihr Spiegelschleier über dem ganzen Bild */
     setCockpit(on) { if (on !== inside) { inside = on; for (const m of panes) m.visible = !on; } },
     setHeadlights(on) { if (on !== lit) { lit = on; glow(); } },
-    dispose() { wrap?.release(); for (const m of new Set(Object.values(own))) { carMats.delete(m); m.dispose(); } }   // Netze und Texturen bleiben im Zwischenspeicher
+    dispose() { wrap?.release(); for (const m of new Set(Object.values(own))) { carMats.delete(m); m._lambert?.dispose(); m.dispose(); } }   // Netze und Texturen bleiben im Zwischenspeicher
   };
   if (opts.simple) {
     simplifyMaterials(root);
+    if (own.paint._lambert) wrapPaint(own.paint._lambert, uniforms);
     const sync = () => { for (const m of [own.tail, own.head, ...lamps.values()]) syncEmissive(m); };
     for (const k of ['syncFromVehicle', 'syncSimple', 'setHeadlights']) { const f = model[k]; model[k] = (...x) => { f(...x); sync(); }; }
   }
   return model;
+}
+
+/** Vorschauen verwenden ausschließlich bereits geladene Modelle. render() liefert ein Promise. */
+export function createLiveryThumbs(T, renderer, spec, environment) {
+  const model = buildCarModel(spec, {}, { preview: true, own: true, texture: 1024 });
+  const scene = new T.Scene(); scene.background = new T.Color('#2a3038'); scene.environment = environment || null;
+  scene.add(model.root, new T.HemisphereLight(0xe4eeff, 0x38342e, 2));
+  const keyLight = new T.DirectionalLight(0xfff2df, 3); keyLight.position.set(-3, 5, 4); scene.add(keyLight);
+  // Gemeinsame Werkstoffe erhalten lokale Kopien, die Garage bleibt unverändert.
+  const local = new Map();
+  model.root.traverse(o => {
+    if (!o.isMesh) return;
+    const adapt = m => {
+      if (!local.has(m)) {
+        const copy = m.clone(); copy.onBeforeCompile = m.onBeforeCompile; copy.customProgramCacheKey = m.customProgramCacheKey;
+        copy.envMap = environment || null; local.set(m, copy);
+      }
+      return local.get(m);
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(adapt) : adapt(o.material);
+  });
+  // Maße aus den Fahrzeugdaten: unsichtbare Hilfsnetze würden den Ausschnitt sonst vergrößern
+  const p = spec.phys, size = new T.Vector3(p.width, p.height, p.length), center = new T.Vector3(0, p.height / 2 - (model.root.position.y ? 0 : p.cgHeight) - 0.1, 0);
+  const camera = new T.PerspectiveCamera(32, 2, 0.1, 100);
+  const direction = new T.Vector3(-0.75, 0.44, 1).normalize();
+  const right = new T.Vector3().crossVectors(camera.up, direction).normalize(), up = new T.Vector3().crossVectors(direction, right);
+  const tangent = Math.tan(camera.fov * Math.PI / 360);
+  let distance = 0;
+  for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+    const corner = new T.Vector3(x * size.x, y * size.y, z * size.z);
+    distance = Math.max(distance, corner.dot(direction) + Math.max(Math.abs(corner.dot(right)) / (tangent * camera.aspect), Math.abs(corner.dot(up)) / tangent));
+  }
+  camera.position.copy(center).addScaledVector(direction, distance * 0.88); camera.lookAt(center);
+  const W = 512, H = 256;
+  const target = new T.WebGLRenderTarget(W, H, { type: T.HalfFloatType });
+  const output = new T.WebGLRenderTarget(W, H, { depthBuffer: false });
+  const pixels = new Uint8Array(W * H * 4), flipped = new Uint8ClampedArray(pixels.length);
+  const image = document.createElement('canvas'); image.width = W; image.height = H;
+  const imageContext = image.getContext('2d');
+  const mappings = new Map([[T.LinearToneMapping, 'Linear'], [T.ReinhardToneMapping, 'Reinhard'], [T.CineonToneMapping, 'Cineon'], [T.ACESFilmicToneMapping, 'ACESFilmic'], [T.AgXToneMapping, 'AgX'], [T.NeutralToneMapping, 'Neutral']]);
+  const transfer = new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false,
+    uniforms: { source: { value: target.texture }, toneMappingExposure: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: '' });
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), transfer), screen = new T.Scene(), screenCamera = new T.Camera(); screen.add(quad);
+  const cache = new Map(), pending = new Map(), queue = [];
+  let frame = 0, disposed = false, curve = null;
+  function copy(canvas, source) {
+    const g = canvas.getContext('2d'); g.clearRect(0, 0, canvas.width, canvas.height); g.drawImage(source, 0, 0, canvas.width, canvas.height);
+  }
+  function draw(pack) {
+    model.setLivery(liveryPackage(pack));
+    for (const [source, dest] of local) {
+      dest.color?.copy(source.color);
+      for (const k of ['roughness', 'metalness', 'clearcoat', 'clearcoatRoughness', 'envMapIntensity']) if (k in source) dest[k] = source[k];
+    }
+    const state = { target: renderer.getRenderTarget(), face: renderer.getActiveCubeFace(), mip: renderer.getActiveMipmapLevel(),
+      viewport: renderer.getViewport(new T.Vector4()), scissor: renderer.getScissor(new T.Vector4()), scissorTest: renderer.getScissorTest(),
+      clear: renderer.getClearColor(new T.Color()), alpha: renderer.getClearAlpha(), autoClear: renderer.autoClear,
+      xr: renderer.xr.enabled, shadow: renderer.shadowMap.autoUpdate, shadowUpdate: renderer.shadowMap.needsUpdate };
+    try {
+      renderer.xr.enabled = false; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
+      renderer.setRenderTarget(target); renderer.setViewport(0, 0, W, H); renderer.setScissorTest(false);
+      renderer.render(scene, camera);
+      const mapping = mappings.get(renderer.toneMapping);
+      if (curve !== renderer.toneMapping) {
+        transfer.fragmentShader = '#include <tonemapping_pars_fragment>\nuniform sampler2D source; varying vec2 vUv; void main() { vec4 c = texture2D(source, vUv); c.rgb = ' + (mapping ? mapping + 'ToneMapping(c.rgb)' : 'c.rgb') + '; gl_FragColor = sRGBTransferOETF(c); }';
+        transfer.needsUpdate = true; curve = renderer.toneMapping;
+      }
+      transfer.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+      renderer.setRenderTarget(output); renderer.render(screen, screenCamera); renderer.readRenderTargetPixels(output, 0, 0, W, H, pixels);
+      for (let y = 0; y < H; y++) flipped.set(pixels.subarray(y * W * 4, (y + 1) * W * 4), (H - y - 1) * W * 4);
+      imageContext.putImageData(new ImageData(flipped, W, H), 0, 0);
+      const saved = document.createElement('canvas'); saved.width = W; saved.height = H; saved.getContext('2d').drawImage(image, 0, 0);
+      return saved;
+    } finally {
+      renderer.xr.enabled = state.xr; renderer.shadowMap.autoUpdate = state.shadow; renderer.shadowMap.needsUpdate = state.shadowUpdate; renderer.autoClear = state.autoClear;
+      renderer.setRenderTarget(state.target, state.face, state.mip); renderer.setViewport(state.viewport);
+      renderer.setScissor(state.scissor); renderer.setScissorTest(state.scissorTest); renderer.setClearColor(state.clear, state.alpha);
+    }
+  }
+  function schedule() { if (!frame && queue.length && !disposed) frame = requestAnimationFrame(tick); }
+  function tick() {
+    frame = 0; const job = queue.shift(); if (!job || disposed) return;
+    try {
+      const result = draw(job.pack); cache.set(job.key, result);
+      for (const waiter of job.waiters) { copy(waiter.canvas, result); waiter.resolve(); }
+    } catch (error) { for (const waiter of job.waiters) waiter.reject(error); }
+    finally { pending.delete(job.key); schedule(); }
+  }
+  return {
+    render(pack, canvas) {
+      if (disposed) return Promise.resolve();
+      const key = JSON.stringify([spec.id, liveryPackage(pack), renderer.toneMapping, renderer.toneMappingExposure]);
+      if (cache.has(key)) { copy(canvas, cache.get(key)); return Promise.resolve(); }
+      return new Promise((resolve, reject) => {
+        let job = pending.get(key);
+        if (!job) { job = { key, pack: structuredClone(pack), waiters: [] }; pending.set(key, job); queue.push(job); }
+        job.waiters.push({ canvas, resolve, reject }); schedule();
+      });
+    },
+    dispose() {
+      if (disposed) return; disposed = true; cancelAnimationFrame(frame);
+      for (const job of queue) for (const waiter of job.waiters) waiter.resolve();
+      queue.length = 0; pending.clear(); cache.clear(); model.dispose();
+      for (const material of local.values()) material.dispose();
+      target.dispose(); output.dispose(); quad.geometry.dispose(); transfer.dispose();
+      scene.clear(); screen.clear(); image.width = image.height = 0;
+    }
+  };
 }

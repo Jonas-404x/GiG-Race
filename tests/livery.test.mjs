@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import * as THREE from 'three';
+import { simplifyMaterials, syncEmissive } from '../public/js/gfxUtil.js';
 import { CARS, getCar } from '../public/js/cars/specs.js';
 import { renderLivery } from '../public/js/ui/liveryUi.js';
 import { DESIGNS, SPONSORS, SLOTS, NUMBER_STYLES, DEFAULT_LIVERY,
@@ -201,16 +203,16 @@ test('Schrift bleibt aufrecht, Türfeld zwischen Rädern und Kotflügellogos obe
   const nums = words.filter(c => c.args[0] === '87');
   assert.ok(nums[0].matrix[0] > 0 && nums[1].matrix[0] > 0, 'beide Seiten nach rechts lesbar');
   assert.ok(nums[2].matrix[1] < 0 && nums[2].matrix[2] > 0, 'Haube von vorn lesbar');
-  const p = 2048 * (1 - 0.008) / 5.1;
-  assert.ok(Math.abs((1024 - nums[0].matrix[4]) / p - d) < 1e-10);
+  const p = 1024 * (1 - 0.008) / 5.1;
+  assert.ok(Math.abs((1536 - nums[0].matrix[4]) / p - d) < 1e-10);
   const clips = g.calls.filter(c => c.method === 'rect' && c.args[0] < 0);
   // Lokale Textboxen in den Seitenstreifen zurück in Modellmeter umrechnen.
   for (const c of clips) {
     const [a, , , dd, e, f] = c.matrix;
-    if (dd <= 0 || f >= 2048 * 3 / 5.1) continue;
-    const row = f >= 2048 * 1.5 / 5.1 ? 1 : 0;
-    const sy = 2048 * (1.5 / 5.1 - 0.008) / 1.5;
-    const z = (e - 1024) / (row ? p : -p), y = ((row + 1) * 2048 * 1.5 / 5.1 - 2048 * 0.004 - f) / sy;
+    if (dd <= 0 || f >= 2048 * 0.44) continue;
+    const row = f >= 2048 * 0.22 ? 1 : 0;
+    const sy = 2048 * (0.22 - 0.008) / 1.5;
+    const z = (e - 1536) / (row ? p : -p), y = ((row + 1) * 2048 * 0.22 - 2048 * 0.004 - f) / sy;
     const w = Math.abs(a * c.args[2] / p), h = dd * c.args[3] / sy;
     for (const wheel of Object.values(wheels)) {
       assert.ok(z + w / 2 < wheel.z - wheel.r || z - w / 2 > wheel.z + wheel.r || y - h / 2 > wheel.r * 2,
@@ -253,8 +255,112 @@ test('Shader erweitert alle drei Lackmaterialien ohne aOff und erhält vorhanden
     assert.equal(called, 1); assert.equal(s.uniforms.uLiv, u.uLiv); assert.equal(s.uniforms.uLivOn, u.uLivOn);
     assert.deepEqual(s.uniforms.uLivOffset.value, { x: 1, y: 2, z: 3 });
     assert.doesNotMatch(s.vertexShader, /aOff/); assert.match(s.vertexShader, /position \+ uLivOffset/);
-    assert.equal((s.fragmentShader.match(/textureGrad\(/g) || []).length, 2);
+    assert.equal((s.fragmentShader.match(/textureGrad\(/g) || []).length, 6);
     assert.match(s.fragmentShader, /clamp\(uLivOn/); assert.match(m.customProgramCacheKey(), /^existing\|gig-gt3/);
     assert.equal(m.needsUpdate, true);
   }
+});
+
+
+test('Heckaufkleber steht einmal in der eigenen Heckfläche, unabhängig von der Höhe', () => {
+  for (const tailY of [0.6, 0.76, 0.95]) {
+    const g = context(); drawLivery(g, 1024, { st: { tail: 't:HECK' } }, { ...opts, tailY });
+    const words = g.calls.filter(c => c.method === 'fillText');
+    assert.equal(words.length, 1); assert.equal(words[0].args[0], 'HECK');
+    assert.ok(words[0].matrix[4] > 1024 * 0.75);
+    assert.ok(words[0].matrix[5] > 1024 * 0.74);
+  }
+  const m = {}; wrapPaint(m, {});
+  const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' };
+  m.onBeforeCompile(shader);
+  assert.ok(shader.fragmentShader.includes('rear ? -vLP.x : vLP.x'));
+  assert.ok(shader.fragmentShader.includes('abs(vLP.y - uLivTailY) < 0.10'));
+  assert.match(shader.fragmentShader, /vLP.z < uLivTailZ/);
+  assert.ok(shader.fragmentShader.includes('vec3(0.70, 0.92, 0.92), vec3(0.78, 0.98, 0.98)'));
+});
+
+test('Vorschaudienst reiht Bilder ein, teilt Ergebnisse und stellt Renderer auch bei Fehlern wieder her', async () => {
+  const source = readFileSync(new URL('../public/js/cars/carModel.js', import.meta.url), 'utf8');
+  const callbacks = new Map(); let frame = 0, builds = 0, released = 0, draws = 0, fail = false;
+  const canvas = () => ({ width: 512, height: 256, copies: 0, getContext() { return {
+    clearRect() {}, drawImage: () => { this.copies++; }, putImageData() {}
+  }; } });
+  const ctx = vm.createContext({
+    document: { createElement: canvas }, structuredClone, Uint8Array, Uint8ClampedArray,
+    ImageData: class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } },
+    requestAnimationFrame(fn) { callbacks.set(++frame, fn); return frame; }, cancelAnimationFrame(id) { callbacks.delete(id); },
+    liveryPackage,
+    buildCarModel(spec, choice, opts) {
+      builds++; assert.equal(opts.texture, 1024); assert.equal(opts.preview, true);
+      const root = new THREE.Group(); root.add(new THREE.Mesh(new THREE.BoxGeometry(2, 1.3, 4.6), new THREE.MeshPhysicalMaterial()));
+      return { root, setLivery() {}, dispose() { released++; root.children[0].geometry.dispose(); root.children[0].material.dispose(); } };
+    }
+  });
+  vm.runInContext(source.slice(source.indexOf('export function createLiveryThumbs')).replace('export function', 'function'), ctx);
+  const originalTarget = {}, clear = new THREE.Color('#aabbcc');
+  const renderer = {
+    target: originalTarget, face: 3, mip: 2, viewport: new THREE.Vector4(4, 5, 600, 300), scissor: new THREE.Vector4(8, 9, 100, 120), scissorTest: true,
+    clear: clear.clone(), alpha: 0.4, autoClear: false, xr: { enabled: true }, shadowMap: { autoUpdate: true },
+    toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.2,
+    getRenderTarget() { return this.target; }, getActiveCubeFace() { return this.face; }, getActiveMipmapLevel() { return this.mip; },
+    getViewport(v) { return v.copy(this.viewport); }, getScissor(v) { return v.copy(this.scissor); }, getScissorTest() { return this.scissorTest; },
+    getClearColor(c) { return c.copy(this.clear); }, getClearAlpha() { return this.alpha; },
+    setRenderTarget(t, face = 0, mip = 0) { this.target = t; this.face = face; this.mip = mip; },
+    setViewport(...args) { this.viewport = args.length === 1 ? args[0].clone() : new THREE.Vector4(...args); },
+    setScissor(v) { this.scissor.copy(v); }, setScissorTest(v) { this.scissorTest = v; }, setClearColor(c, a) { this.clear.copy(c); this.alpha = a; },
+    render() { draws++; this.clear.set('#000000'); if (fail) throw Error('Renderfehler'); }, readRenderTargetPixels(t, x, y, w, h, out) { out.fill(128); }
+  };
+  const checkState = () => {
+    assert.equal(renderer.target, originalTarget); assert.equal(renderer.face, 3); assert.equal(renderer.mip, 2);
+    assert.deepEqual(renderer.viewport.toArray(), [4, 5, 600, 300]); assert.deepEqual(renderer.scissor.toArray(), [8, 9, 100, 120]);
+    assert.equal(renderer.scissorTest, true); assert.equal(renderer.xr.enabled, true); assert.equal(renderer.shadowMap.autoUpdate, true);
+    assert.equal(renderer.autoClear, false); assert.equal(renderer.alpha, 0.4); assert.ok(renderer.clear.equals(clear));
+    assert.equal(renderer.toneMapping, THREE.ACESFilmicToneMapping); assert.equal(renderer.toneMappingExposure, 1.2);
+  };
+  const service = ctx.createLiveryThumbs(THREE, renderer, getCar('porsche992'), null);
+  const flush = () => { const [id, fn] = callbacks.entries().next().value; callbacks.delete(id); fn(); };
+  const a = canvas(), b = canvas(), c = canvas();
+  const one = service.render(LIVERY_PACKS[0], a), duplicate = service.render(LIVERY_PACKS[0], b), two = service.render(LIVERY_PACKS[1], c);
+  assert.equal(builds, 1); assert.equal(draws, 0); assert.equal(callbacks.size, 1);
+  flush(); await Promise.all([one, duplicate]); checkState();
+  assert.equal(draws, 2); assert.equal(a.copies, 1); assert.equal(b.copies, 1); assert.equal(c.copies, 0); assert.equal(callbacks.size, 1);
+  flush(); await two; checkState(); assert.equal(c.copies, 1);
+  await service.render(LIVERY_PACKS[0], c); assert.equal(draws, 4); assert.equal(callbacks.size, 0);
+  fail = true; const broken = service.render(LIVERY_PACKS[2], c); const rejection = assert.rejects(broken, /Renderfehler/); flush(); await rejection; checkState();
+  const pending = service.render(LIVERY_PACKS[3], c); service.dispose(); await pending;
+  assert.equal(callbacks.size, 0); assert.equal(released, 1); service.dispose(); assert.equal(released, 1);
+});
+
+
+test('Lack begrenzt Weiß, wechselt Folien ohne Modellneubau und behält sie nach simplifyMaterials', () => {
+  const source = readFileSync(new URL('../public/js/cars/carModel.js', import.meta.url), 'utf8');
+  let released = 0;
+  const ctx = vm.createContext({ THREE, simplifyMaterials, syncEmissive, wrapPaint, liveryPackage,
+    acquireLivery() { return { texture: new THREE.Texture(), release() { released++; } }; }
+  });
+  vm.runInContext(source.replace(/^import .*$/gm, '').replace(/export /g, '') + '\nglobalThis.install = (id, parts, info) => { ready.set(id + "|", parts); infos.set(id, info); };', ctx);
+  const spec = getCar('porsche992'), info = JSON.parse(readFileSync(new URL('../public/models/porsche992.json', import.meta.url), 'utf8'));
+  const geo = new THREE.BoxGeometry(1.9, 0.6, 4.5, 4, 4, 4); geo.translate(0, 0.7, 0);
+  const parts = { body: [{ role: 'paint', geo, mat: null }], steer: [], wheel_f: [], wheel_r: [], brake_f: [], brake_r: [] };
+  ctx.install(spec.id, parts, info);
+  for (const simple of [false, true]) {
+    const model = ctx.buildCarModel(spec, { color: '#ffffff', livery: { design: 'center', fin: 'metallic' } }, { simple });
+    const mesh = model.root.children[0].children[0].children[0], material = mesh.material;
+    assert.ok(material.color.r <= 0.8 && material.color.g <= 0.8 && material.color.b <= 0.8);
+    assert.equal(!!material.isMeshLambertMaterial, simple);
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.uLivOn.value, 1);
+    assert.ok(shader.uniforms.uLivTailZ.value < -spec.phys.length * 0.34);
+    if (!simple) {
+      assert.equal(material.clearcoat, 1); assert.ok(material.clearcoatRoughness < 0.1); assert.ok(material.roughness > 0.3);
+      assert.equal(shader.uniforms.uPaintFlakes.value, 1); assert.match(shader.fragmentShader, /fwidth/);
+    }
+    const geometry = mesh.geometry;
+    model.setLivery({ color: '#112233', livery: { design: 'edges', fin: 'gloss' } });
+    assert.equal(mesh.geometry, geometry); assert.equal(mesh.material, material);
+    assert.ok(material.color.equals(new THREE.Color('#112233')));
+    model.dispose();
+  }
+  assert.equal(released, 4); geo.dispose();
 });

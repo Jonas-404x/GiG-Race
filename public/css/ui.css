@@ -108,7 +108,7 @@ body.in-race .screen { display: none !important; }
 
 /* ------------------------------------------------ Garage */
 .garage { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 348px; }
-.car-head { max-width: 360px; padding: 22px 24px; pointer-events: none; }
+.car-head { max-width: 360px; padding: 22px 32px 28px 24px; pointer-events: none; align-self: stretch; background: linear-gradient(90deg, rgb(11 13 16 / .88) 55%, transparent); }
 .car-head small { color: var(--accent-hi); font-size: 16px; }
 .car-head h2 { font-size: clamp(28px, 2.9vw, 40px); font-weight: 700; line-height: 1.08; text-wrap: balance; }
 .car-head p { margin: 8px 0 18px; color: var(--muted); }
@@ -126,8 +126,7 @@ body.in-race .screen { display: none !important; }
 .lab-modes { grid-template-columns: 1fr 1fr; }
 .lab-modes button { padding: 8px; font-size: 16px; }
 .lab-hint { color: var(--muted); font-size: 16px; }
-.packages small { display: block; padding: 0 10px 12px; color: var(--muted); font-size: 14px; }
-.packages button { min-height: 114px; }
+.packages button { min-height: 178px; }
 .sponsor-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sponsor-slots button { min-height: 58px; padding: 8px; text-align: left; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
 .sponsor-slots b, .sponsor-slots small { display: block; font-size: 15px; }
@@ -155,10 +154,10 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
 .seg button { flex: 1 0 auto; min-height: 44px; padding: 0 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 16px; }
 .seg button:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
 .seg [aria-pressed=true] { background: var(--text); color: var(--bg); font-weight: 600; }
-.designs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.designs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
 .designs button { background: var(--panel-2); box-shadow: 0 0 0 1px var(--line); text-align: left; overflow: hidden; }
-.designs canvas { display: block; width: 100%; height: auto; }
-.designs span { display: block; padding: 6px 10px 8px; font-size: 16px; line-height: 1.2; }
+.designs canvas { display: block; width: 100%; height: auto; aspect-ratio: 2; background: #181c22; }
+.designs span { display: block; padding: 12px 14px 14px; font-size: 16px; line-height: 1.2; }
 .designs button:hover { background: #262e37; }
 .designs [aria-pressed=true] { box-shadow: 0 0 0 2px var(--accent); }
 .slot { display: grid; gap: 6px; }

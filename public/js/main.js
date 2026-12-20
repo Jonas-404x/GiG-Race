@@ -5,7 +5,7 @@ import { loadTrackAssets } from './track/assets.js';
 import * as THREE from 'three';
 import { Post } from './post.js';
 import { CARS, getCar, PAINT_PRESETS } from './cars/specs.js';
-import { buildCarModel, setCarEnvMap, preloadCar } from './cars/carModel.js';
+import { buildCarModel, createLiveryThumbs, getLoader, setCarEnvMap, preloadCar } from './cars/carModel.js';
 import { TRACKS } from './track/trackData.js';
 import { Track } from './track/track.js';
 import { PlayerInput } from './game/input.js';
@@ -16,8 +16,11 @@ import { Net } from './net/net.js';
 import { DEFAULT_SETTINGS, GFX_PRESETS, applyPreset, detectPreset, guessPreset, migrate } from './settings.js';
 import { renderSettingsPanel } from './ui/settingsUi.js';
 import { renderLivery, randomLivery } from './ui/liveryUi.js';
+import { buildPitScene } from './ui/pitScene.js';
+import { loadGarage } from './ui/garageScene.js';
 import { cleanLivery, migrateLivery } from './cars/livery.js';
 import { Account } from './account.js';
+import { emptyLog, cleanLog, mergeLogs, migrateStats, Recorder } from './stats.js';
 import { row, stepper, slider, toggle, bindControls } from './ui/controls.js';
 
 /* ================================================================ Zustand */
@@ -32,7 +35,8 @@ const defaults = {
   race: { track: 'nuerburgring', mode: 'laps', laps: 5, minutes: 15, bots: 7, botLevel: 1, tireWear: 1, mandatoryPit: false, collisions: true, timeOfDay: 'day', finishWait: 60 },
   volume: 0.5,
   best: {},            // Strecke → Auto → beste Runde in ms
-  stats: {},           // Gerät → { n Rennen, w Siege, p Podien, km, t Sekunden }, Zähler wachsen nur
+  stats: {},           // Gerät → bisherige Zähler
+  log: emptyLog(),
   at: 0, uid: ''       // letzte Änderung und Konto, zu dem dieser Stand gehört
 };
 let cfg = load();
@@ -69,11 +73,12 @@ const DEVICE = (() => {
     let d = localStorage.getItem('gig-race-geraet');
     if (!/^[a-z0-9]{10}$/.test(d || '')) localStorage.setItem('gig-race-geraet', d = [...crypto.getRandomValues(new Uint8Array(10))].map(b => (b % 36).toString(36)).join(''));
     return d;
-  } catch { return 'ohnespeich'; }
+  } catch { return Math.random().toString(36).slice(2, 12).padEnd(10, '0'); }
 })();
+cfg.log = migrateStats(cfg.log, cfg.stats);
 /** Was in die Cloud geht. Grafik bleibt auf dem Gerät: Schul-PC und Spiele-PC brauchen verschiedene Einstellungen. */
 const snapshot = () => ({ v: 1, at: cfg.at, name: cfg.name, name2: cfg.name2 || 'Spieler 2', choice: cfg.choice, paints: cfg.paints || {}, race: { ...cfg.race, designs: 1 },   // designs: leere Autos sind Absicht, nicht nachträglich gestalten
-  settings: { view: cfg.view, sound: cfg.sound, assists: cfg.assists, volume: cfg.volume }, best: cfg.best, stats: cfg.stats });
+  settings: { view: cfg.view, sound: cfg.sound, assists: cfg.assists, volume: cfg.volume }, best: cfg.best, stats: cfg.stats, log: cfg.log });
 function useSave(d) {
   const known = (c) => CARS.some(x => x.id === c?.car);
   if (d.name) cfg.name = d.name;
@@ -87,6 +92,7 @@ function useSave(d) {
   if (Number.isFinite(d.settings?.volume)) cfg.volume = d.settings.volume;
 }
 function mergeRecords(d) {
+  cfg.log = mergeLogs(migrateStats(cfg.log, cfg.stats), migrateStats(d?.log, d?.stats));
   const best = structuredClone(d?.best || {}), stats = structuredClone(d?.stats || {});
   for (const [t, cars] of Object.entries(cfg.best || {})) for (const [c, ms] of Object.entries(cars)) (best[t] ??= {})[c] = Math.min(ms, best[t][c] || Infinity);
   for (const [g, s] of Object.entries(cfg.stats || {})) for (const [k, v] of Object.entries(s)) (stats[g] ??= {})[k] = Math.max(v, stats[g][k] || 0);
@@ -96,15 +102,16 @@ const GUEST = STORE + '.gast';
 let account = null;
 account = new Account({
   snapshot,
+  beforeProfile: () => { if (app.race) endRace(); },
   notify: (t) => toast(t, 4000),
   onstatus: () => accountButton(),
   onProfile(profile, data, first) {
     if (profile) {
       const mine = cfg.uid === profile.uid;
       if (!mine) {
-        try { localStorage.setItem(GUEST, JSON.stringify(cfg)); } catch { /* privater Modus */ }
-        // Neues Konto übernimmt den Stand dieses Geräts, ein bestehendes bringt seinen eigenen mit
-        if (!first) Object.assign(cfg, { best: {}, stats: {}, paints: {} });
+        try { if (!cfg.uid) localStorage.setItem(GUEST, JSON.stringify(cfg)); } catch { /* privater Modus */ }
+        // Nur ein neues Konto übernimmt den Stand des Gastes; ein bestehendes oder anderes bringt seinen eigenen mit
+        if (!first || cfg.uid) Object.assign(cfg, { best: {}, stats: {}, log: emptyLog(), paints: {} });
       }
       if (data && !(mine && cfg.at > data.at)) { useSave(data); cfg.at = data.at; }
       mergeRecords(data); cfg.uid = profile.uid; store();
@@ -112,7 +119,7 @@ account = new Account({
       if (mine && data && cfg.at > data.at) setTimeout(() => account.queue(), 0);
     } else if (cfg.uid) {                                   // abgemeldet: Stand des Gastes zurückholen, nichts vom Konto liegen lassen
       let guest = null; try { guest = localStorage.getItem(GUEST); if (guest) localStorage.setItem(STORE, guest); else localStorage.removeItem(STORE); } catch { /* privater Modus */ }
-      const gfx = cfg.gfx; cfg = load(); prepareLiveries(); cfg.gfx = gfx; cfg.uid = ''; store();
+      const gfx = cfg.gfx; cfg = load(); prepareLiveries(); cfg.gfx = gfx; cfg.uid = ''; cfg.log = migrateStats(cfg.log, cfg.stats); store();
     }
     accountButton();
     if (!app.race && currentScreen()) { show.carKey = ''; go(currentScreen(), false); }
@@ -147,58 +154,43 @@ const post = new Post(renderer);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
-/** Fotostudio zum Spiegeln: dunkler Raum mit großen Lichtflächen, so zeichnen sich die Linien des Autos ab */
-function studio() {
-  const s = new THREE.Scene();
-  const add = (w, h, x, y, z, k, tint = 0xffffff) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(tint).multiplyScalar(k), side: THREE.DoubleSide }));
-    m.position.set(x, y, z); m.lookAt(0, 0.5, 0); s.add(m);
-  };
-  s.add(new THREE.Mesh(new THREE.BoxGeometry(24, 12, 24), new THREE.MeshBasicMaterial({ color: 0x15171b, side: THREE.BackSide })));
-  add(5, 12, 0, 5.6, 0.01, 5.5);                                 // große Lichtdecke
-  add(1, 9, -6, 4, 4, 7, 0xfff0e0); add(1, 9, 6, 4, -4, 5, 0xdfe9ff);
-  add(11, 1.1, 0, 2.2, 9.5, 5); add(11, 1.1, 0, 2.2, -9.5, 4, 0xe6eeff);
-  add(1.1, 7, 10, 2.5, 3, 3.5); add(1.1, 7, -10, 2.5, -3, 3.5);
-  add(22, 22, 0, -3, 0.01, 0.06);
-  return s;
-}
-
 const show = {
   scene: new THREE.Scene(),
   cam: new THREE.PerspectiveCamera(32, 1, 0.1, 200),
   car: null, carKey: '', rot: -0.6, rotVel: 0.18, drag: false, lastX: 0, focusX: 0, focusTarget: 0
 };
-{
-  const pm = new THREE.PMREMGenerator(renderer);
-  show.env = pm.fromScene(studio(), 0.02).texture;
-  pm.dispose();
-  show.scene.environment = show.env;
-  show.scene.background = new THREE.Color(0x0b0d10);
-  show.scene.fog = new THREE.Fog(0x0b0d10, 14, 40);
-  // Boden mit weichem Spot-Verlauf
-  const tex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 512;
-    const g = c.getContext('2d');
-    const gr = g.createRadialGradient(256, 256, 10, 256, 256, 256);
-    gr.addColorStop(0, '#3a4047'); gr.addColorStop(0.45, '#1a1e23'); gr.addColorStop(1, '#0b0d10');
-    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  })();
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, metalness: 0.1, envMap: show.env, envMapIntensity: 0.22 }));
-  // feines Messraster auf dem Hallenboden
-  const grid = new THREE.GridHelper(32, 64, 0x5b6672, 0x5b6672); grid.material.transparent = true; grid.material.opacity = 0.13; grid.material.depthWrite = false; grid.position.y = 0.004; show.scene.add(grid);
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  show.scene.add(floor);
-  const key = new THREE.DirectionalLight(0xffffff, 1.5);
-  key.position.set(4, 8, 5); key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
-  key.shadow.radius = 4;
-  show.scene.add(key);
-  const rim = new THREE.DirectionalLight(0xbfd4ff, 0.12); rim.position.set(-6, 3, -5); show.scene.add(rim);
-  show.scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x101012, 0.35));
-  show.turn = new THREE.Group(); show.scene.add(show.turn);
+/** Boxengarage hinter dem Auto. Die eingerichtete Garage lädt nach; schwache Rechner bekommen die einfache. */
+let garage = null;                                                     // Promise, bleibt nach dem ersten Laden im Speicher
+function useStage(group, env) {
+  show.stage?.removeFromParent();
+  // So steht die offene Seite zur Boxengasse aus Sicht der Kamera hinter dem Auto
+  show.stage = new THREE.Group(); show.stage.add(...group); show.stage.rotation.y = 0.95; show.scene.add(show.stage);
+  show.scene.environment = show.env = env;
 }
+function buildStage() {
+  const simple = !!cfg.gfx.simpleMaterials;
+  if (show.pit && show.simple === simple) return;
+  show.simple = simple;
+  if (!show.plain || simple) {                                         // einfache Garage; sonst nur ihr Licht, bis die richtige da ist
+    show.plain?.pit.dispose(); show.plain?.env.dispose();
+    const pit = buildPitScene(THREE, { simple, quality: cfg.gfx.preset }), pm = new THREE.PMREMGenerator(renderer);
+    show.plain = { pit, env: pm.fromScene(pit.env, 0.02) }; pm.dispose();
+  }
+  show.scene.background = new THREE.Color(0x0b0d10);
+  show.pit = show.plain.pit; useStage(simple ? [show.pit.group, ...show.pit.lights] : show.pit.lights, show.plain.env.texture);
+  if (simple) return;
+  garage ??= loadGarage(getLoader(), renderer, { people: cfg.gfx.details !== false, shadows: cfg.gfx.shadows !== 0 });
+  garage.then(g => {
+    if (show.simple) return;
+    show.pit = g; useStage([g.group], g.env.texture);
+    if (!app.race) { setCarEnvMap(show.env); if (currentScreen() === 'garage') renderGarage(); }
+  }, (e) => {                                                          // Laden gescheitert: einfache Garage zeigen, beim nächsten Mal neu versuchen
+    console.warn('Garage nicht geladen', e); garage = null;
+    if (!show.simple) useStage([show.plain.pit.group, ...show.plain.pit.lights], show.plain.env.texture);
+  });
+}
+show.turn = new THREE.Group(); show.scene.add(show.turn);
+buildStage();
 
 let loadMark = 0;
 /** Ladeanzeige in der Garage: erscheint erst, wenn es spürbar dauert */
@@ -287,22 +279,22 @@ function showroomLoop(now) {
   if (!show.drag) { show.rest = Math.max(0, (show.rest || 0) - dt); show.rotVel += ((show.rest > 0 ? 0 : 0.18) - show.rotVel) * Math.min(1, dt * 2.5); show.rot += show.rotVel * dt; }
   show.turn.rotation.y = show.rot;
   if (['setup', 'lobby', 'settings'].includes(currentScreen())) return;   // dort ist das Auto verdeckt: Rechenzeit sparen
-  // Kamera-Ausschnitt je nach Screen (Menü: Auto rechts, Garage: Mitte)
-  const scr = currentScreen();
-  const wide = innerWidth / innerHeight;
-  show.focusTarget = scr === 'menu' ? -Math.min(2.3, 1.1 * wide) : scr === 'garage' ? 0.0 : -0.8;
-  show.focusX += (show.focusTarget - show.focusX) * Math.min(1, dt * 3);
-  const dist = (show.carLen || 4.6) * (wide < 1.2 ? 2.4 : 1.75);
-  show.cam.position.set(show.focusX + dist * 0.62, 1.55, dist * 0.78);
-  show.cam.lookAt(show.focusX, 0.45, 0);
-  // Hochkant liegt die Bedienung unten: Bild nach oben schieben, damit das Auto frei steht
-  const lab = scr === 'garage' && innerWidth > 820 ? 22 : 0;    // neben der Werkstatt mittig stehen
-  if (wide < 1) show.cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (scr === 'garage' ? 0.25 : 0.2), innerWidth, innerHeight);
-  else if (lab || scr === 'menu') show.cam.setViewOffset(innerWidth, innerHeight, lab || innerWidth * 0.05, lab ? 30 : 10, innerWidth, innerHeight);
-  else if (show.cam.view) show.cam.clearViewOffset();
+  // Das Auto steht immer im freien Bereich neben bzw. über der Bedienung und passt beim Drehen ganz hinein
+  const scr = currentScreen(), wide = innerWidth / innerHeight, tall = innerWidth <= 820;
+  const left = tall ? 0 : scr === 'menu' ? Math.min(0.5, 420 / innerWidth) : scr === 'garage' ? 270 / innerWidth : 0, right = tall || scr !== 'garage' ? 0 : 350 / innerWidth;
+  const room = 1 - left - right, half = (show.carLen || 4.6) * 0.56;
+  const dist = Math.max(6.6, half / (Math.tan(16 * Math.PI / 180) * wide * room * 0.95));
+  const ease = show.dist ? Math.min(1, dt * 4) : 1;
+  show.dist = (show.dist || dist) + (dist - (show.dist || dist)) * ease;
+  show.shift = (show.shift || 0) + ((left - right) / 2 - (show.shift || 0)) * ease;
+  show.cam.position.set(show.dist * 0.61, 1.5, show.dist * 0.78);
+  show.cam.lookAt(0, 0.62, 0);
+  show.cam.setViewOffset(innerWidth, innerHeight, -show.shift * innerWidth, innerHeight * (wide < 1 ? (scr === 'garage' ? 0.25 : 0.27) : 0.02), innerWidth, innerHeight);
+  show.pit.update(now / 1000, dt);
   post.render([{ scene: show.scene, camera: show.cam, rect: { x: 0, y: 0, w: innerWidth, h: innerHeight } }], innerWidth, innerHeight, { on: cfg.gfx.post, samples: cfg.gfx.antialias ? 4 : 0 });
 }
 function startShowroom() {
+  buildStage();
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -324,6 +316,9 @@ function go(name, push = true) {
   if (name === 'garage') renderGarage();
   if (name === 'setup') renderSetup();
   if (name === 'settings') renderSettings();
+  if (name === 'menu' || name === 'garage') {                            // Grafikstufe geändert: passende Garage zeigen
+    const was = show.stage; buildStage(); if (show.stage !== was) setCarEnvMap(show.env);
+  }
   if (name === 'menu') { app.history = []; app.garageSlot = 0; renderDeck(); showroomCar(cfg.choice[0]); }
   if (name === 'online') { $('#ol-status').textContent = ''; showroomCar(cfg.choice[0]); setTimeout(() => $('#ol-code').focus(), 50); }
 }
@@ -400,7 +395,7 @@ function renderGarage() {
   $('#car-stats').innerHTML = statBars(spec);
   $('#car-class').textContent = `${spec.category} · ${{ RWD: 'Heckantrieb', AWD: 'Allrad' }[spec.phys.drive] || spec.phys.drive}`;
   renderLivery($('#lab'), {
-    choice: ch, spec, onChange: () => { ch.liveryReady = 1; save(); showroomCar(ch); },
+    thumb: liveryThumb(spec), choice: ch, spec, onChange: () => { ch.liveryReady = 1; save(); showroomCar(ch); },
     name: { get: () => slot === 0 ? cfg.name : (cfg.name2 || 'Spieler 2'), set: (v) => { if (slot === 0) cfg.name = v || 'Fahrer'; else cfg.name2 = v || 'Spieler 2'; save(); } }
   });
   showroomCar(ch);
@@ -417,7 +412,20 @@ $('#car-list').addEventListener('click', (e) => {
   migrateLivery(ch, spec);
   save(); renderGarage();
 });
+/** Vorschaubilder der Designs: ein Dienst je Auto, entsteht erst, wenn das Modell geladen ist */
+let thumbs = null;
+const dropThumbs = () => { thumbs?.service?.dispose(); thumbs = null; };
+function liveryThumb(spec) {
+  if (thumbs?.id !== spec.id || thumbs.env !== show.env) {
+    dropThumbs();
+    const mine = thumbs = { id: spec.id, env: show.env, service: null };
+    mine.ready = preloadCar(spec.id).then(() => { if (thumbs === mine) mine.service = createLiveryThumbs(THREE, renderer, spec, show.env); });
+  }
+  const t = thumbs;
+  return (pack, canvas) => t.ready.then(() => t.service?.render(pack, canvas));
+}
 function leaveGarage() {
+  dropThumbs();
   if (app.garageReturn === 'lobby') { app.garageReturn = null; sendMe(); app.history.pop(); return go('lobby', false); }
   back();
 }
@@ -581,6 +589,8 @@ function launchRace({ settings, entries, net = null, startAt = undefined }) {
         onEnd: (results) => showResults(results)
       });
       app.race = race;
+      app.recorder = new Recorder(race, app.mode, DEVICE);
+      app.recorder.bestReference = cfg.best[track.id]?.[race.locals[0]?.spec.id] || 0;
       race.start();
     } catch (err) {
       console.error(err);
@@ -591,22 +601,51 @@ function launchRace({ settings, entries, net = null, startAt = undefined }) {
   }, 30));
 }
 
+function checkpoint() {
+  if (!app.recorder) return;
+  app.recorder.tick(); cfg.log = app.recorder.apply(cfg.log);
+  const c = app.race?.locals?.[0];
+  if (c?.bestLap > 10000) {
+    const best = cfg.best[app.race.track.id] ??= {};
+    best[c.spec.id] = Math.min(Math.round(c.bestLap), best[c.spec.id] || Infinity);
+  }
+  for (const [id, d] of Object.entries(cfg.log.dev)) {
+    const s = cfg.stats[id] ??= {};
+    for (const k of ['n', 'w', 'p', 'km', 't']) s[k] = Math.max(s[k] || 0, d.all[k] || 0);
+  }
+}
+setInterval(() => app.recorder?.tick(), 250);
+setInterval(() => { if (app.recorder) { checkpoint(); save(); } }, 30000);
+// Vor dem Kontodienst sichern, damit dessen pagehide die aktuelle Outbox sendet.
+window.addEventListener('pagehide', () => { if (app.recorder) { app.recorder.finish(); checkpoint(); save(); } }, { capture: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden && app.recorder) { checkpoint(); save(); } }, { capture: true });
+window.addEventListener('pageshow', e => {
+  if (e.persisted && app.recorder) { app.recorder.done = false; app.recorder.previous = Math.max(0, app.race.raceTime()); }
+});
+document.addEventListener('contextmenu', e => {
+  if (!e.target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) e.preventDefault();
+});
+document.addEventListener('dragstart', e => { if (e.target.closest('img, svg, canvas')) e.preventDefault(); });
 /** Bestzeiten und Statistik des ersten Spielers festhalten, auch wenn das Rennen abgebrochen wird */
-function recordRace(r) {
+function recordRace(r, recorder = null) {
   const c = r.locals?.[0]; if (!c) return;
-  for (const l of r.locals) if (l.bestLap > 10000) {
+  for (const l of [c]) if (l.bestLap > 10000) {
     const t = cfg.best[r.track.id] ??= {};
     t[l.spec.id] = Math.min(Math.round(l.bestLap), t[l.spec.id] || Infinity);
   }
-  if (r.timeTrial) { save(); return; }
-  const s = cfg.stats[DEVICE] ??= { n: 0, w: 0, p: 0, km: 0, t: 0 };
-  s.km = +(s.km + Math.max(0, c.progress || 0) / 1000).toFixed(2); s.t += Math.round(Math.max(0, r.raceTime() || 0) / 1000);
-  if (c.finished) { const at = app.place ?? r.order().indexOf(c); s.n++; if (at === 0) s.w++; if (at >= 0 && at < 3) s.p++; }
+  if (recorder) {
+    recorder.finish(); cfg.log = recorder.apply(cfg.log);
+    for (const [id, d] of Object.entries(cfg.log.dev)) {
+      const s = cfg.stats[id] ??= {};
+      for (const k of ['n', 'w', 'p', 'km', 't']) s[k] = Math.max(s[k] || 0, d.all[k] || 0);
+    }
+  }
   save();
 }
 function endRace() {
-  if (app.race) { try { recordRace(app.race); } catch (e) { console.error(e); } }
+  if (app.race) { try { recordRace(app.race, app.recorder); } catch (e) { console.error(e); } }
   app.place = undefined;
+  app.recorder = null;
   if (app.race) { app.race.dispose(); app.race = null; }
   overlay('ov-pause', false); overlay('ov-results', false);
   startShowroom();
@@ -615,6 +654,7 @@ function endRace() {
 function showResults(results) {
   const r = app.race;
   if (!r) return;
+  recordRace(r, app.recorder);
   const tbody = $('#res-body');
   const mode = r.settings.mode;
   const winner = results.find(x => !x.dnf);

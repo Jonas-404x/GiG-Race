@@ -8,6 +8,17 @@ import * as THREE from 'three';
 const STEP = 0.35;      // Abstand der Stützpunkte in m
 const PUFFS = 160;
 
+/** Echtes Rutschen: getrennte Einsatz- und Abfallschwellen, weicher Pegel. */
+export function tireEffects(w, state, dt = 1 / 60) {
+  const hard = w.contact && [0, 1, 4].includes(w.surface) && w.load > 100 && w.slipSpeed > 1.8;
+  const sliding = hard && w.rho > (state.sliding ? 1.25 : 1.45);
+  state.sliding = sliding;
+  const target = sliding ? Math.min(1, Math.max(0, (w.rho - 1.25) / 1.5)) * Math.min(1, w.load / 3000) : 0;
+  state.level = (state.level || 0) + (target - (state.level || 0)) * (1 - Math.exp(-dt / (sliding ? .06 : .04)));
+  if (!sliding && state.level < .005) state.level = 0;
+  return { marks: state.level > .04 ? state.level : 0, squeal: state.level > .01 ? state.level : 0 };
+}
+
 export class TireFx {
   constructor(scene, { marks = 6000, smoke = true, night = false } = {}) {
     this.scene = scene; this.max = marks; this.head = 0; this.state = new Map();
@@ -47,8 +58,7 @@ export class TireFx {
     if (!st) this.state.set(car, st = v.wheels.map(() => ({ on: false, x: 0, y: 0, z: 0, l: null, a: 0 })));
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i], s = st[i], p = w.contactPoint;
-      const hard = w.surface === 0 || w.surface === 1 || w.surface === 4;
-      const force = w.contact && hard && w.slipSpeed > 1.2 ? Math.min(1, Math.max(0, (w.rho - 0.95) * 0.9)) * Math.min(1, w.load / 3000) : 0;
+      const force = tireEffects(w, s).marks;
       if (force < 0.04) { s.on = false; continue; }
       const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz);
       if (!s.on || d > 6) { Object.assign(s, { on: true, x: p.x, y: p.y, z: p.z, l: null, a: force }); continue; }

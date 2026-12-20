@@ -1,0 +1,1366 @@
+[
+  {
+    "car": "ferrari296",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 52.049907746459446,
+    "to100": 3.683333333333325,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 16.18,
+        "squeal": 9.96,
+        "rho": 26.14
+      },
+      {
+        "marks": 16.18,
+        "squeal": 9.96,
+        "rho": 26.14
+      }
+    ]
+  },
+  {
+    "car": "ferrari296",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3804.8273610767706,
+    "to100": 3.683333333333325,
+    "to200": 8.866666666666687,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 1.18,
+        "squeal": 6.3,
+        "rho": 1.91
+      },
+      {
+        "marks": 1.18,
+        "squeal": 0.73,
+        "rho": 1.91
+      }
+    ]
+  },
+  {
+    "car": "ferrari296",
+    "name": "Bremsen",
+    "elapsed": 3.383333333333326,
+    "distance": 92.406402673875,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 79.8,
+        "squeal": 77.34,
+        "rho": 82.27
+      },
+      {
+        "marks": 79.8,
+        "squeal": 77.34,
+        "rho": 82.27
+      },
+      {
+        "marks": 60.59,
+        "squeal": 76.85,
+        "rho": 64.53
+      },
+      {
+        "marks": 60.59,
+        "squeal": 76.85,
+        "rho": 64.53
+      }
+    ]
+  },
+  {
+    "car": "ferrari296",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 110.51169924840288,
+    "to100": 2.166666666666664,
+    "to200": null,
+    "maxGear": 3,
+    "wheels": [
+      {
+        "marks": 1.66,
+        "squeal": 90.04,
+        "rho": 82.16
+      },
+      {
+        "marks": 0,
+        "squeal": 90.46,
+        "rho": 0
+      },
+      {
+        "marks": 49.38,
+        "squeal": 83.4,
+        "rho": 48.55
+      },
+      {
+        "marks": 4.98,
+        "squeal": 39,
+        "rho": 4.98
+      }
+    ]
+  },
+  {
+    "car": "huracan",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 48.01961800814643,
+    "to100": 3.9333333333333242,
+    "to200": null,
+    "maxGear": 1,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 19.92,
+        "squeal": 7.47,
+        "rho": 30.29
+      },
+      {
+        "marks": 18.67,
+        "squeal": 7.47,
+        "rho": 29.05
+      }
+    ]
+  },
+  {
+    "car": "huracan",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3877.1496053717538,
+    "to100": 3.9333333333333242,
+    "to200": 9.400000000000047,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 1.45,
+        "squeal": 0.58,
+        "rho": 2.21
+      },
+      {
+        "marks": 1.36,
+        "squeal": 6.76,
+        "rho": 2.12
+      }
+    ]
+  },
+  {
+    "car": "huracan",
+    "name": "Bremsen",
+    "elapsed": 3.399999999999993,
+    "distance": 92.7150494038254,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 5,
+    "wheels": [
+      {
+        "marks": 77.94,
+        "squeal": 76.96,
+        "rho": 80.88
+      },
+      {
+        "marks": 77.94,
+        "squeal": 76.96,
+        "rho": 80.88
+      },
+      {
+        "marks": 50,
+        "squeal": 79.9,
+        "rho": 53.92
+      },
+      {
+        "marks": 50,
+        "squeal": 79.9,
+        "rho": 53.92
+      }
+    ]
+  },
+  {
+    "car": "huracan",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 107.24445414761394,
+    "to100": 2.249999999999997,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 12.86,
+        "rho": 91.7
+      },
+      {
+        "marks": 0,
+        "squeal": 90.04,
+        "rho": 0
+      },
+      {
+        "marks": 45.64,
+        "squeal": 85.89,
+        "rho": 45.64
+      },
+      {
+        "marks": 20.33,
+        "squeal": 79.67,
+        "rho": 20.33
+      }
+    ]
+  },
+  {
+    "car": "porsche992",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 48.59807797529656,
+    "to100": 3.983333333333324,
+    "to200": null,
+    "maxGear": 1,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 17.43,
+        "squeal": 16.18,
+        "rho": 29.88
+      },
+      {
+        "marks": 17.43,
+        "squeal": 10.37,
+        "rho": 29.88
+      }
+    ]
+  },
+  {
+    "car": "porsche992",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3897.6179810351837,
+    "to100": 3.983333333333324,
+    "to200": 9.283333333333374,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 1.27,
+        "squeal": 7.66,
+        "rho": 2.18
+      },
+      {
+        "marks": 1.27,
+        "squeal": 0.76,
+        "rho": 2.18
+      }
+    ]
+  },
+  {
+    "car": "porsche992",
+    "name": "Bremsen",
+    "elapsed": 3.349999999999993,
+    "distance": 91.15200144830612,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 5,
+    "wheels": [
+      {
+        "marks": 80.1,
+        "squeal": 80.1,
+        "rho": 81.59
+      },
+      {
+        "marks": 80.1,
+        "squeal": 80.1,
+        "rho": 81.59
+      },
+      {
+        "marks": 51.24,
+        "squeal": 73.13,
+        "rho": 55.22
+      },
+      {
+        "marks": 51.24,
+        "squeal": 73.13,
+        "rho": 55.22
+      }
+    ]
+  },
+  {
+    "car": "porsche992",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 114.25347854280173,
+    "to100": 1.866666666666665,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 9.54,
+        "rho": 93.78
+      },
+      {
+        "marks": 0,
+        "squeal": 90.46,
+        "rho": 0
+      },
+      {
+        "marks": 39.42,
+        "squeal": 85.06,
+        "rho": 39.83
+      },
+      {
+        "marks": 43.57,
+        "squeal": 95.44,
+        "rho": 42.74
+      }
+    ]
+  },
+  {
+    "car": "m4gt3",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 44.20877435219063,
+    "to100": null,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 32.37,
+        "squeal": 20.33,
+        "rho": 47.72
+      },
+      {
+        "marks": 32.37,
+        "squeal": 20.33,
+        "rho": 47.72
+      }
+    ]
+  },
+  {
+    "car": "m4gt3",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3736.917298167961,
+    "to100": 4.099999999999991,
+    "to200": 9.883333333333404,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 2.36,
+        "squeal": 7.18,
+        "rho": 3.48
+      },
+      {
+        "marks": 2.36,
+        "squeal": 1.51,
+        "rho": 3.48
+      }
+    ]
+  },
+  {
+    "car": "m4gt3",
+    "name": "Bremsen",
+    "elapsed": 3.4999999999999925,
+    "distance": 95.4134773952204,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 74.76,
+        "squeal": 78.1,
+        "rho": 77.14
+      },
+      {
+        "marks": 74.76,
+        "squeal": 78.1,
+        "rho": 77.14
+      },
+      {
+        "marks": 61.9,
+        "squeal": 77.14,
+        "rho": 68.1
+      },
+      {
+        "marks": 61.9,
+        "squeal": 77.14,
+        "rho": 68.1
+      }
+    ]
+  },
+  {
+    "car": "m4gt3",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 92.58613640538643,
+    "to100": 3.4999999999999925,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 82.57,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 88.38,
+        "rho": 0
+      },
+      {
+        "marks": 76.76,
+        "squeal": 85.06,
+        "rho": 78.01
+      },
+      {
+        "marks": 4.98,
+        "squeal": 24.48,
+        "rho": 4.98
+      }
+    ]
+  },
+  {
+    "car": "amg",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 46.63071136023329,
+    "to100": 3.899999999999991,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 19.5,
+        "squeal": 15.35,
+        "rho": 29.46
+      },
+      {
+        "marks": 19.5,
+        "squeal": 15.35,
+        "rho": 29.46
+      }
+    ]
+  },
+  {
+    "car": "amg",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3824.403462443822,
+    "to100": 3.899999999999991,
+    "to200": 9.500000000000052,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 1.42,
+        "squeal": 9.3,
+        "rho": 2.15
+      },
+      {
+        "marks": 1.42,
+        "squeal": 1.12,
+        "rho": 2.15
+      }
+    ]
+  },
+  {
+    "car": "amg",
+    "name": "Bremsen",
+    "elapsed": 3.4499999999999926,
+    "distance": 94.22919435378931,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 5,
+    "wheels": [
+      {
+        "marks": 77.29,
+        "squeal": 80.19,
+        "rho": 80.19
+      },
+      {
+        "marks": 77.29,
+        "squeal": 80.19,
+        "rho": 80.19
+      },
+      {
+        "marks": 57.97,
+        "squeal": 74.88,
+        "rho": 63.77
+      },
+      {
+        "marks": 57.97,
+        "squeal": 74.88,
+        "rho": 63.77
+      }
+    ]
+  },
+  {
+    "car": "amg",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 100.13869828236544,
+    "to100": 2.7833333333333283,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 86.31,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 89.21,
+        "rho": 0
+      },
+      {
+        "marks": 66.8,
+        "squeal": 83.82,
+        "rho": 68.46
+      },
+      {
+        "marks": 15.77,
+        "squeal": 62.24,
+        "rho": 15.35
+      }
+    ]
+  },
+  {
+    "car": "r8",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 51.9387659458404,
+    "to100": 3.683333333333325,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 11.2,
+        "squeal": 5.81,
+        "rho": 21.99
+      },
+      {
+        "marks": 11.2,
+        "squeal": 5.81,
+        "rho": 22.41
+      }
+    ]
+  },
+  {
+    "car": "r8",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3747.1769053145813,
+    "to100": 3.683333333333325,
+    "to200": 9.366666666666712,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0.82,
+        "squeal": 0.42,
+        "rho": 1.61
+      },
+      {
+        "marks": 0.82,
+        "squeal": 0.42,
+        "rho": 1.64
+      }
+    ]
+  },
+  {
+    "car": "r8",
+    "name": "Bremsen",
+    "elapsed": 3.383333333333326,
+    "distance": 92.43969397615558,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 5,
+    "wheels": [
+      {
+        "marks": 80.79,
+        "squeal": 82.76,
+        "rho": 82.27
+      },
+      {
+        "marks": 80.79,
+        "squeal": 82.76,
+        "rho": 82.27
+      },
+      {
+        "marks": 59.61,
+        "squeal": 72.91,
+        "rho": 61.58
+      },
+      {
+        "marks": 59.61,
+        "squeal": 72.91,
+        "rho": 61.58
+      }
+    ]
+  },
+  {
+    "car": "r8",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 110.64783033612268,
+    "to100": 2.1333333333333306,
+    "to200": null,
+    "maxGear": 3,
+    "wheels": [
+      {
+        "marks": 4.98,
+        "squeal": 90.87,
+        "rho": 90.04
+      },
+      {
+        "marks": 0,
+        "squeal": 90.87,
+        "rho": 0
+      },
+      {
+        "marks": 51.04,
+        "squeal": 84.65,
+        "rho": 51.04
+      },
+      {
+        "marks": 9.96,
+        "squeal": 40.66,
+        "rho": 9.96
+      }
+    ]
+  },
+  {
+    "car": "mclaren720",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 53.773913556982876,
+    "to100": 3.6333333333333253,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 36.1,
+        "squeal": 17.84,
+        "rho": 45.23
+      },
+      {
+        "marks": 36.1,
+        "squeal": 17.84,
+        "rho": 45.23
+      }
+    ]
+  },
+  {
+    "car": "mclaren720",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3645.7332267739157,
+    "to100": 3.6333333333333253,
+    "to200": 9.166666666666702,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 2.64,
+        "squeal": 4.97,
+        "rho": 3.3
+      },
+      {
+        "marks": 2.64,
+        "squeal": 1.3,
+        "rho": 3.3
+      }
+    ]
+  },
+  {
+    "car": "mclaren720",
+    "name": "Bremsen",
+    "elapsed": 3.383333333333326,
+    "distance": 92.14813136204347,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 79.31,
+        "squeal": 79.31,
+        "rho": 81.28
+      },
+      {
+        "marks": 79.31,
+        "squeal": 79.31,
+        "rho": 81.28
+      },
+      {
+        "marks": 54.68,
+        "squeal": 74.38,
+        "rho": 58.13
+      },
+      {
+        "marks": 54.68,
+        "squeal": 74.38,
+        "rho": 58.13
+      }
+    ]
+  },
+  {
+    "car": "mclaren720",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 110.38659510918019,
+    "to100": 2.1333333333333306,
+    "to200": null,
+    "maxGear": 3,
+    "wheels": [
+      {
+        "marks": 5.39,
+        "squeal": 90.46,
+        "rho": 89.63
+      },
+      {
+        "marks": 0,
+        "squeal": 90.46,
+        "rho": 0
+      },
+      {
+        "marks": 55.6,
+        "squeal": 85.89,
+        "rho": 54.77
+      },
+      {
+        "marks": 3.32,
+        "squeal": 36.93,
+        "rho": 3.32
+      }
+    ]
+  },
+  {
+    "car": "vantage",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 46.98159083676996,
+    "to100": 3.949999999999991,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 12.45,
+        "squeal": 7.47,
+        "rho": 23.65
+      },
+      {
+        "marks": 12.45,
+        "squeal": 7.47,
+        "rho": 23.65
+      }
+    ]
+  },
+  {
+    "car": "vantage",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3786.9455431690712,
+    "to100": 3.949999999999991,
+    "to200": 9.550000000000054,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0.91,
+        "squeal": 7.85,
+        "rho": 1.73
+      },
+      {
+        "marks": 0.91,
+        "squeal": 0.55,
+        "rho": 1.73
+      }
+    ]
+  },
+  {
+    "car": "vantage",
+    "name": "Bremsen",
+    "elapsed": 3.433333333333326,
+    "distance": 93.83694579232575,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 77.67,
+        "squeal": 79.13,
+        "rho": 80.1
+      },
+      {
+        "marks": 77.67,
+        "squeal": 79.13,
+        "rho": 80.1
+      },
+      {
+        "marks": 62.14,
+        "squeal": 77.18,
+        "rho": 66.5
+      },
+      {
+        "marks": 62.14,
+        "squeal": 77.18,
+        "rho": 66.5
+      }
+    ]
+  },
+  {
+    "car": "vantage",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 98.19932347760316,
+    "to100": 2.933333333333328,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 85.48,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 88.8,
+        "rho": 0
+      },
+      {
+        "marks": 78.42,
+        "squeal": 83.82,
+        "rho": 78.42
+      },
+      {
+        "marks": 12.03,
+        "squeal": 53.53,
+        "rho": 12.03
+      }
+    ]
+  },
+  {
+    "car": "lp770",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 55.777998483385375,
+    "to100": 3.5833333333333255,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 15.35
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 15.35
+      },
+      {
+        "marks": 11.2,
+        "squeal": 9.13,
+        "rho": 12.86
+      },
+      {
+        "marks": 11.2,
+        "squeal": 9.13,
+        "rho": 12.86
+      }
+    ]
+  },
+  {
+    "car": "lp770",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 4077.5173129354876,
+    "to100": 3.5833333333333255,
+    "to200": 8.91666666666669,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 1.12
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 1.12
+      },
+      {
+        "marks": 0.82,
+        "squeal": 0.67,
+        "rho": 0.94
+      },
+      {
+        "marks": 0.82,
+        "squeal": 0.7,
+        "rho": 0.94
+      }
+    ]
+  },
+  {
+    "car": "lp770",
+    "name": "Bremsen",
+    "elapsed": 4.19999999999999,
+    "distance": 118.65573498934016,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 5,
+    "wheels": [
+      {
+        "marks": 80.95,
+        "squeal": 83.33,
+        "rho": 83.33
+      },
+      {
+        "marks": 80.95,
+        "squeal": 83.33,
+        "rho": 83.33
+      },
+      {
+        "marks": 26.59,
+        "squeal": 75.4,
+        "rho": 29.76
+      },
+      {
+        "marks": 26.59,
+        "squeal": 75.4,
+        "rho": 29.76
+      }
+    ]
+  },
+  {
+    "car": "lp770",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 108.00780916101381,
+    "to100": 2.166666666666664,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 12.45,
+        "squeal": 95.44,
+        "rho": 93.78
+      },
+      {
+        "marks": 0,
+        "squeal": 94.61,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 85.48,
+        "rho": 0
+      },
+      {
+        "marks": 6.22,
+        "squeal": 91.7,
+        "rho": 4.15
+      }
+    ]
+  },
+  {
+    "car": "m3",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 51.609683982855316,
+    "to100": 3.866666666666658,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 42.74,
+        "squeal": 31.12,
+        "rho": 49.38
+      },
+      {
+        "marks": 42.74,
+        "squeal": 31.12,
+        "rho": 49.38
+      }
+    ]
+  },
+  {
+    "car": "m3",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3836.427330528186,
+    "to100": 3.866666666666658,
+    "to200": 9.266666666666707,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 0,
+        "squeal": 0,
+        "rho": 0
+      },
+      {
+        "marks": 3.12,
+        "squeal": 2.27,
+        "rho": 3.6
+      },
+      {
+        "marks": 3.12,
+        "squeal": 2.27,
+        "rho": 3.6
+      }
+    ]
+  },
+  {
+    "car": "m3",
+    "name": "Bremsen",
+    "elapsed": 4.049999999999991,
+    "distance": 114.19767369160071,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 86.83,
+        "squeal": 86.42,
+        "rho": 88.89
+      },
+      {
+        "marks": 86.42,
+        "squeal": 87.24,
+        "rho": 88.48
+      },
+      {
+        "marks": 80.66,
+        "squeal": 82.3,
+        "rho": 87.65
+      },
+      {
+        "marks": 80.66,
+        "squeal": 82.72,
+        "rho": 88.07
+      }
+    ]
+  },
+  {
+    "car": "m3",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 96.11788007696454,
+    "to100": 3.099999999999994,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 0,
+        "squeal": 95.02,
+        "rho": 49.38
+      },
+      {
+        "marks": 0,
+        "squeal": 95.02,
+        "rho": 0
+      },
+      {
+        "marks": 80.08,
+        "squeal": 94.19,
+        "rho": 82.16
+      },
+      {
+        "marks": 0,
+        "squeal": 70.12,
+        "rho": 0
+      }
+    ]
+  },
+  {
+    "car": "r34",
+    "name": "Anfahren",
+    "elapsed": 4.016666666666658,
+    "distance": 68.78958806288747,
+    "to100": 3.0666666666666607,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 2.07,
+        "squeal": 0,
+        "rho": 12.45
+      },
+      {
+        "marks": 2.07,
+        "squeal": 0,
+        "rho": 12.45
+      },
+      {
+        "marks": 7.47,
+        "squeal": 0.83,
+        "rho": 14.94
+      },
+      {
+        "marks": 7.47,
+        "squeal": 0.83,
+        "rho": 14.94
+      }
+    ]
+  },
+  {
+    "car": "r34",
+    "name": "Vollgas",
+    "elapsed": 55.016666666664825,
+    "distance": 3957.0622671489923,
+    "to100": 3.0666666666666607,
+    "to200": 8.483333333333334,
+    "maxGear": 6,
+    "wheels": [
+      {
+        "marks": 0.15,
+        "squeal": 0,
+        "rho": 0.91
+      },
+      {
+        "marks": 0.15,
+        "squeal": 0,
+        "rho": 0.91
+      },
+      {
+        "marks": 0.55,
+        "squeal": 0.06,
+        "rho": 1.09
+      },
+      {
+        "marks": 0.55,
+        "squeal": 0.06,
+        "rho": 1.09
+      }
+    ]
+  },
+  {
+    "car": "r34",
+    "name": "Bremsen",
+    "elapsed": 4.233333333333324,
+    "distance": 119.61558391543042,
+    "to100": 0.016666666666666666,
+    "to200": 0.016666666666666666,
+    "maxGear": 5,
+    "wheels": [
+      {
+        "marks": 79.53,
+        "squeal": 80.31,
+        "rho": 81.89
+      },
+      {
+        "marks": 79.53,
+        "squeal": 80.31,
+        "rho": 81.89
+      },
+      {
+        "marks": 83.07,
+        "squeal": 82.28,
+        "rho": 85.83
+      },
+      {
+        "marks": 83.07,
+        "squeal": 82.28,
+        "rho": 85.83
+      }
+    ]
+  },
+  {
+    "car": "r34",
+    "name": "Kurvenausgang",
+    "elapsed": 4.016666666666658,
+    "distance": 95.42677387018936,
+    "to100": 3.349999999999993,
+    "to200": null,
+    "maxGear": 2,
+    "wheels": [
+      {
+        "marks": 92.95,
+        "squeal": 96.68,
+        "rho": 95.44
+      },
+      {
+        "marks": 0,
+        "squeal": 95.02,
+        "rho": 0
+      },
+      {
+        "marks": 10.37,
+        "squeal": 90.04,
+        "rho": 17.01
+      },
+      {
+        "marks": 0.41,
+        "squeal": 41.08,
+        "rho": 0.41
+      }
+    ]
+  }
+]

@@ -30,7 +30,7 @@ export function pauseScale(scale, paused, dt) {
 
 /** Benötigte Verzögerung bis zum Punkt, mit kurzer Reaktionsreserve. */
 export function brakingDemand(speed, limit, ahead) {
-  return Math.max(0, (speed * speed - limit * limit) / (2 * Math.max(4, ahead - speed * .15)));
+  return Math.max(0, (speed * speed - limit * limit) / (2 * Math.max(4, ahead - speed * .3)));
 }
 
 /** Normale Bremsung mit Haftung und Abtrieb; Luftwiderstand hilft mit. */
@@ -38,5 +38,27 @@ export function normalBraking(spec, speed, wear = 0) {
   const p = spec.phys, aero = .5 * 1.225 * p.aero.clA * speed * speed / p.mass;
   const load = p.mass * (9.81 + aero) / 4;
   const sensitivity = Math.max(.6, Math.min(1.15, 1 - p.tire.loadSens * (load / p.tire.refLoad - 1)));
-  return .6 * p.tire.mu * sensitivity * (1 - .14 * wear) * (9.81 + aero) + .5 * 1.225 * p.aero.cdA * speed * speed / p.mass;
+  return .85 * p.tire.mu * sensitivity * (1 - .14 * wear) * (9.81 + aero) + .5 * 1.225 * p.aero.cdA * speed * speed / p.mass;
+}
+
+export function lineAcceleration(spec, speed) {
+  const p = spec.phys;
+  return Math.max(0, Math.min(5, p.peakPower * .85 / (p.mass * Math.max(10, speed)) - .5 * 1.225 * p.aero.cdA * speed * speed / p.mass));
+}
+
+/** 0 grün, 1 gelb, 2 rot; dieselbe Vorhersage steht im Shader. */
+export function lineSignal(speed, limit, ahead, accel = 0, topSpeed = Infinity) {
+  const predicted = Math.min(topSpeed, Math.sqrt(Math.max(0, speed * speed + 2 * accel * Math.max(0, ahead))));
+  const ratio = predicted / Math.max(1, limit);
+  return ratio <= 1 ? 0 : ratio <= 1.05 ? 1 : 2;
+}
+
+export function lineVisibility(spec, speed, wear = 0) {
+  let distance = 0;
+  const step = speed / 32;
+  for (let i = 0; i < 32; i++) {
+    const v = (i + .5) * step;
+    distance += v * step / normalBraking(spec, v, wear);
+  }
+  return Math.max(230, distance + speed * 1.8);
 }

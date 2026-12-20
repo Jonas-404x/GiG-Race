@@ -88,7 +88,7 @@ const SPORT = [
       aero: { cdA: 0.95, clA: 1.8, balance: 0.45 },
       tire: ROAD_TIRE,
       susp: trackSusp(125000, 110000, 36000, 34000),
-      rearGrip: 1.06, peakPower: 470000, topSpeed: 83
+      rearGrip: 1.1, peakPower: 470000, topSpeed: 83
     }
   }
 ];

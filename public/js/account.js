@@ -11,7 +11,7 @@ const loadSdk = () => {
   if (sdk()) return Promise.resolve();
   if (!sdkPromise) sdkPromise = new Promise((ok, no) => {
     const script = document.createElement('script');
-    script.src = '/vendor/firebase-auth.js';
+    script.src = 'vendor/firebase-auth.js';
     script.onload = ok;
     script.onerror = () => { script.remove(); sdkPromise = null; no(Error('Kontodienst konnte nicht geladen werden.')); };
     document.head.append(script);
@@ -66,7 +66,7 @@ export class Account {
     const headers = {}, text = body === undefined ? undefined : JSON.stringify(body);
     if (user) headers.Authorization = 'Bearer ' + await sdk().getIdToken(user);
     if (text !== undefined) headers['Content-Type'] = 'application/json';
-    const response = await fetch('/api/account' + path, {
+    const response = await fetch('api/account' + path, {
       method, headers, body: text, signal: AbortSignal.timeout(25000),
       keepalive: !!(leaving && text && new TextEncoder().encode(text).length <= 64000)
     });
@@ -231,7 +231,7 @@ export class Account {
     return this.run(async () => {
       const f = sdk();
       if (mode === 'reset') {
-        await f.sendPasswordResetEmail(this.auth, email, { url: location.origin });
+        await f.sendPasswordResetEmail(this.auth, email, { url: location.href.split(/[?#]/)[0] });
         this.error = 'Falls das Konto existiert, wurde eine E-Mail gesendet.';
       } else if (mode === 'register') {
         const check = await this.request('/username?name=' + encodeURIComponent(username), 'GET', undefined, null);
@@ -239,7 +239,7 @@ export class Account {
         const { user } = await f.createUserWithEmailAndPassword(this.auth, email, password);
         this.setUser(user); this.mode = 'verify';
         await this.request('/register/start', 'POST', { username }, user);
-        await f.sendEmailVerification(user, { url: location.origin });
+        await f.sendEmailVerification(user, { url: location.href.split(/[?#]/)[0] });
       } else if (mode === 'finish') {
         await this.request('/register', 'POST', { username }); await this.refresh();
       } else {
@@ -256,7 +256,7 @@ export class Account {
     }
     return this.run(async () => {
       const f = sdk();
-      if (action === 'resend') { await f.sendEmailVerification(this.user, { url: location.origin }); this.error = 'E-Mail gesendet.'; }
+      if (action === 'resend') { await f.sendEmailVerification(this.user, { url: location.href.split(/[?#]/)[0] }); this.error = 'E-Mail gesendet.'; }
       if (action === 'verified') {
         await f.reload(this.user); await f.getIdToken(this.user, true); await this.refresh();
         if (!this.user.emailVerified) throw Error('E-Mail noch nicht bestätigt.');

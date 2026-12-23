@@ -19,7 +19,8 @@ export class Net {
 
   connect() {
     if (this.ws && (this.ws.readyState === 0 || this.ws.readyState === 1)) return this.ready;
-    const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+    // Relativ zur Seite: läuft unter / und unter /race/ auf dem gemeinsamen GiG-Server
+    const url = new URL('ws', location.href).href.replace(/^http/, 'ws');
     this.ws = new WebSocket(url);
     this.ready = new Promise((resolve, reject) => {
       this.ws.onopen = () => { this.connected = true; this.ping(); this._pingTimer = setInterval(() => this.ping(), 2000); resolve(); };

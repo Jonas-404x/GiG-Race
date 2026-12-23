@@ -426,6 +426,8 @@ const heartbeat = setInterval(() => {
 }, 15000);
 wss.on('close', () => clearInterval(heartbeat));
 
-server.listen(PORT, HOST, () => {
+// Allein gestartet lauscht der Server selbst, im gemeinsamen GiG-Server hängt er unter /race
+if (require.main === module) server.listen(PORT, HOST, () => {
   console.log(`GiG-Race läuft auf http://localhost:${PORT}`);
 });
+module.exports = { server };

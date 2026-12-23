@@ -14,7 +14,7 @@ import { acquireLivery, wrapPaint, liveryPackage } from './livery.js';
 
 let loader = null;
 export function getLoader() {
-  return (loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/')));
+  return (loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('vendor/three/examples/jsm/libs/draco/gltf/')));
 }
 
 /* ------------------------------------------------------------------ Materialien */
@@ -149,7 +149,7 @@ const FINISH = {                      // Lackarten: [Rauheit, Metall, Klarlack, 
 function loadVariant(id, v) {
   const key = id + '|' + v;
   if (!cache.has(key)) {
-    cache.set(key, getLoader().loadAsync(`/models/${id}${v ? '_' + v : ''}.glb`).then(g => { ready.set(key, digest(g, id)); })
+    cache.set(key, getLoader().loadAsync(`models/${id}${v ? '_' + v : ''}.glb`).then(g => { ready.set(key, digest(g, id)); })
       .catch(e => { cache.delete(key); throw e; }));
   }
   return cache.get(key);
@@ -158,7 +158,7 @@ function loadVariant(id, v) {
 export async function preloadCar(id, full = false) {
   const jobs = [loadVariant(id, full ? '' : 'low')];
   if (!full) jobs.push(loadVariant(id, 'far'));
-  if (!infos.has(id)) jobs.push(fetch(`/models/${id}.json`).then(r => r.json()).then(j => infos.set(id, j)));
+  if (!infos.has(id)) jobs.push(fetch(`models/${id}.json`).then(r => r.json()).then(j => infos.set(id, j)));
   await Promise.all(jobs);
 }
 

@@ -33,7 +33,7 @@ function baked(source, lightMap) {
 
 /** Lädt die Garage; loader ist der GLTF-Lader der Autos (mit Draco). */
 export async function loadGarage(loader, renderer, { people = true, shadows = true } = {}) {
-  const url = '/models/garage';
+  const url = 'models/garage';
   const [room, crew, hdr, light] = await Promise.all([
     loader.loadAsync(url + '.glb'),
     people ? loader.loadAsync(url + '_leute.glb').catch(() => null) : null,

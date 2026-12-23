@@ -31,8 +31,8 @@ export function unpackPlace(d) {
 }
 
 export async function loadTrackAssets(id, gfx, tod) {
-  const weak = !!gfx.simpleMaterials, dir = '/img/tex/' + (weak ? 's/' : '');
-  if (!places.has(id)) places.set(id, fetch(`/tracks/${id}.json`).then(r => { if (!r.ok) throw new Error('Streckendaten fehlen: ' + id); return r.json(); }).then(unpackPlace).catch(e => { places.delete(id); throw e; }));
+  const weak = !!gfx.simpleMaterials, dir = 'img/tex/' + (weak ? 's/' : '');
+  if (!places.has(id)) places.set(id, fetch(`tracks/${id}.json`).then(r => { if (!r.ok) throw new Error('Streckendaten fehlen: ' + id); return r.json(); }).then(unpackPlace).catch(e => { places.delete(id); throw e; }));
   const t = (n, srgb = true, wrap = true) => texture(dir + n + '.webp', srgb, wrap);
   const [place, asphalt, grass, gravel, concrete, trees, sky, asphaltN, grassN] = await Promise.all([
     places.get(id), t('asphalt'), t('grass'), t('gravel'), t('concrete'), t('trees', true, false), t('sky_' + tod, true, false),

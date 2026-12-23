@@ -374,7 +374,7 @@ function statBars(spec) {
     + S('Grip', grip.toFixed(2), (grip - 1) / 1.0) + S('Gewicht', p.mass + ' kg', (p.mass - 900) / 800);
 }
 /** Vorschaubild eines Autos (mit tools/thumbs.mjs erzeugt) */
-const thumb = (id) => `<img src="/img/cars/${id}.webp" alt="" width="400" height="200" draggable="false">`;
+const thumb = (id) => `<img src="img/cars/${id}.webp" alt="" width="400" height="200" draggable="false">`;
 
 function renderGarage() {
   const slot = app.garageSlot;
@@ -780,7 +780,7 @@ async function joinCode(code) {
 
 function sendMe() { if (net && app.lobby) net.send({ t: 'me', name: cfg.name, choice: myChoice(), ready: app.ready }); }
 
-function inviteLink() { return `${location.origin}/?join=${app.lobby.code}`; }
+function inviteLink() { return new URL(`?join=${app.lobby.code}`, location.href.split(/[?#]/)[0]).href; }
 
 function renderLobby() {
   const L = app.lobby; if (!L) return;
